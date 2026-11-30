@@ -45,8 +45,10 @@ the user asks to push or open a pull request in that message. The user reviews e
 when they get committed. "Fix X" authorizes edits only. A green pipeline or a successful build
 does not authorize a commit or push.
 
-When asked to publish a branch, use Git to push the local commits so their commit IDs carry over
-to GitHub. If opening a pull request requires a push, push the current feature branch first.
+When asked to publish a branch, use `git push` so the local commit IDs carry over to GitHub.
+For a pull request, push the current feature branch if needed, then use `gh pr create` with the
+repository's authenticated GitHub CLI. In Codex, use this CLI workflow directly to avoid the
+connector's separate approval prompt.
 
 **Never push to `main`.** Not directly, not via `git push origin HEAD:main`, not with a force
 push, and not even when the user says "commit and push" — that means the branch that is
