@@ -40,10 +40,15 @@ preference.
 
 ## Git — never commit or push on your own
 
-Never run `git commit` or `git push` unless the user asks for it in that message. Make the
-edits, then stop and report what changed and why. The user reviews the diff first and decides
-when it gets committed. "Fix X" is a request to change files, not a request to commit them.
-This also applies after a green pipeline or a successful build — those are not approval.
+Run `git commit` only when the user asks for a commit in that message. Run `git push` only when
+the user asks to push or open a pull request in that message. The user reviews edits and decides
+when they get committed. "Fix X" authorizes edits only. A green pipeline or a successful build
+does not authorize a commit or push.
+
+When asked to publish a branch, use `git push` so the local commit IDs carry over to GitHub.
+For a pull request, push the current feature branch if needed, then use `gh pr create` with the
+repository's authenticated GitHub CLI. In Codex, use this CLI workflow directly to avoid the
+connector's separate approval prompt.
 
 **Never push to `main`.** Not directly, not via `git push origin HEAD:main`, not with a force
 push, and not even when the user says "commit and push" — that means the branch that is
@@ -151,10 +156,11 @@ dispatch, not on ordinary feature-branch pushes or pull requests. Path filters b
 shared `libs/`, `cmake/`, or top-level build changes, and only the affected app for app-local
 changes. CI artifacts are temporary test installers; they are not GitHub Releases.
 
-Before handing off C++ changes, run `make check` and the relevant app/component build only when the
-user has approved those exact commands. Before handing off website changes, the relevant checks are
-`npm run check`, `npm run build`, and `npm run preview`, again only with approval. Report clearly
-which commands were and were not run; a successful check/build never authorizes a commit or push.
+An explicit request to commit authorizes the required `make check`, including a rerun after fixing
+findings. Otherwise, run `make check` only with approval for that exact command. App and component
+builds still require separate approval. Before handing off website changes, run `npm run check`,
+`npm run build`, and `npm run preview` only with approval. Report which commands ran. A successful
+check or build never authorizes a commit or push.
 
 ## Packaging (CPack)
 
