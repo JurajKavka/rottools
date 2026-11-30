@@ -133,6 +133,7 @@ class MainFrame : public MainFrameWx {
                                           FileBrowserTreePanel::DeleteMode mode);
     void HandleFileTreeBrowserMoveError(const std::vector<FileBrowserTreePanel::MoveError>& errors);
     void HandleFileTreeBrowserCopyError(const std::vector<FileBrowserTreePanel::CopyError>& errors);
+    void HandleFileTreeBrowserRenameError(const FileBrowserTreePanel::RenameError& error);
     bool HandleFileTreeBrowserConfirmOverwrite(const FileBrowserTreePanel::OverwritePrompt& prompt);
     void HandleFileTreeBrowserDestinationUpdated(const wxFileName& destination);
     bool HandleFileTreeBrowserBeforeMove(const std::vector<FileBrowserTreePanel::MovePrompt>& paths);

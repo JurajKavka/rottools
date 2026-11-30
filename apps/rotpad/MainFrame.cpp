@@ -122,7 +122,8 @@ MainFrame::MainFrame(wxWindow* parent, const wxFileName& initialDirectory) : Mai
          .onPathMoved = std::bind_front(&MainFrame::HandleFileTreeBrowserPathMoved, this),
          .onCopyError = std::bind_front(&MainFrame::HandleFileTreeBrowserCopyError, this),
          .onConfirmOverwrite = std::bind_front(&MainFrame::HandleFileTreeBrowserConfirmOverwrite, this),
-         .onPathCopied = std::bind_front(&MainFrame::HandleFileTreeBrowserDestinationUpdated, this)},
+         .onPathCopied = std::bind_front(&MainFrame::HandleFileTreeBrowserDestinationUpdated, this),
+         .onRenameError = std::bind_front(&MainFrame::HandleFileTreeBrowserRenameError, this)},
         {{_("Supported text files"), {"txt", "json", "csv", "md", "sql"}},
          {_("All files"), {FileBrowserTreePanel::kFilterAllFiles}}});
     m_textEditorPanel = new TextEditorPanel(m_mainSplitter);
@@ -614,6 +615,13 @@ void MainFrame::HandleFileTreeBrowserCopyError(const std::vector<FileBrowserTree
     wxMessageBox(message, _("Copy Files"), wxOK | wxICON_ERROR, this);
 }
 
+void MainFrame::HandleFileTreeBrowserRenameError(const FileBrowserTreePanel::RenameError& error) {
+    const wxString detail = wxString::FromUTF8(error.error.message().c_str());
+    const wxString message = wxString::Format(_("Could not rename \"%s\" to \"%s\": %s"), error.oldName.c_str(),
+                                             error.newName.c_str(), detail.c_str());
+    wxMessageBox(message, _("Rename"), wxOK | wxICON_ERROR, this);
+}
+
 bool MainFrame::HandleFileTreeBrowserConfirmOverwrite(const FileBrowserTreePanel::OverwritePrompt& prompt) {
     if (IsSameFilePath(m_currentFile, prompt.destination) && m_textEditorPanel->HasUnsavedChanges()) {
         wxMessageBox(_("The destination is open with unsaved changes. Save or close it before replacing it."),
@@ -651,8 +659,11 @@ bool MainFrame::HandleFileTreeBrowserBeforeMove(const std::vector<FileBrowserTre
     const bool affectsCurrentDocument =
         std::ranges::any_of(paths, [this](const auto& path) { return IsCurrentDocumentAffectedByMove(path); });
     if (affectsCurrentDocument && m_textEditorPanel->HasUnsavedChanges()) {
-        wxMessageBox(_("The open document has unsaved changes. Save or close it before moving it or its folder."),
-                     _("Move Files"), wxOK | wxICON_WARNING, this);
+        const bool rename = paths.front().isRename;
+        const wxString message =
+            rename ? _("The open document has unsaved changes. Save or close it before renaming it or its folder.")
+                   : _("The open document has unsaved changes. Save or close it before moving it or its folder.");
+        wxMessageBox(message, rename ? _("Rename") : _("Move Files"), wxOK | wxICON_WARNING, this);
         return false;
     }
     return true;

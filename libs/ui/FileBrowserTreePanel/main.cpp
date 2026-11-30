@@ -22,7 +22,8 @@ class FileBrowserTreePanelFrame : public wxFrame {
                    .onDeleteError = std::bind_front(&FileBrowserTreePanelFrame::HandleDeleteError, this),
                    .onMoveError = std::bind_front(&FileBrowserTreePanelFrame::HandleMoveError, this),
                    .onCopyError = std::bind_front(&FileBrowserTreePanelFrame::HandleCopyError, this),
-                   .onConfirmOverwrite = std::bind_front(&FileBrowserTreePanelFrame::HandleConfirmOverwrite, this)});
+                   .onConfirmOverwrite = std::bind_front(&FileBrowserTreePanelFrame::HandleConfirmOverwrite, this),
+                   .onRenameError = std::bind_front(&FileBrowserTreePanelFrame::HandleRenameError, this)});
 
         auto* frameSizer = new wxBoxSizer(wxVERTICAL);
         frameSizer->Add(treePanel, 1, wxEXPAND);
@@ -103,6 +104,13 @@ class FileBrowserTreePanelFrame : public wxFrame {
             message += wxString::Format("%s: %s\n", error.path.GetFullPath().c_str(), detail.c_str());
         }
         wxMessageBox(message, _("Copy Files"), wxOK | wxICON_ERROR, this);
+    }
+
+    void HandleRenameError(const FileBrowserTreePanel::RenameError& error) {
+        const wxString detail = wxString::FromUTF8(error.error.message().c_str());
+        const wxString message = wxString::Format(_("Could not rename \"%s\" to \"%s\": %s"), error.oldName.c_str(),
+                                                 error.newName.c_str(), detail.c_str());
+        wxMessageBox(message, _("Rename"), wxOK | wxICON_ERROR, this);
     }
 
     bool HandleConfirmOverwrite(const FileBrowserTreePanel::OverwritePrompt& prompt) {

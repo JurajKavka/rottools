@@ -342,11 +342,29 @@ Result CreateTextFile(const fs::path& parent, const fs::path& name) {
 }
 
 Result Rename(const fs::path& source, const fs::path& newName) {
-    if (!IsLeafName(newName)) {
+    const auto& name = newName.native();
+    if (!IsLeafName(newName) || name.find(fs::path::value_type{}) != fs::path::string_type::npos) {
         return {source, {}, Error(std::errc::invalid_argument)};
     }
+#ifdef _WIN32
+    // Win32 interprets colons as stream separators and strips trailing dots and spaces.
+    if (name.find(L':') != std::wstring::npos || name.ends_with(L'.') || name.ends_with(L' ')) {
+        return {source, {}, Error(std::errc::invalid_argument)};
+    }
+#endif
     const fs::path normalized = WithoutTrailingSeparator(source);
-    return Move(normalized, normalized.parent_path() / newName);
+    Result result{normalized, normalized.parent_path() / newName};
+    if (result.error = CheckSource(normalized); result.error) {
+        return result;
+    }
+    if (normalized.filename() == newName) {
+        result.error = Error(std::errc::file_exists);
+        return result;
+    }
+    // The native rename checks for collisions atomically and can change the case
+    // of an existing name even when both spellings resolve to the same entry.
+    result.error = RenameNoReplace(result.source, result.destination);
+    return result;
 }
 
 Result Copy(const fs::path& source, const fs::path& destination, ExistingFile existingFile) {
