@@ -709,7 +709,7 @@ MarkdownPreviewOptions MainFrame::GetPreviewOptions(ScrollBehavior scrollBehavio
 /** Markdown documents replace the editor document; other files open for reference only. */
 void MainFrame::HandleOpenFile(const wxFileName& filePath) {
     if (IsMarkdownFile(filePath)) {
-        (void)m_markdownEditorPanel->OpenFile(filePath);
+        m_markdownEditorPanel->OpenFile(filePath);
     } else {
         ShowReferenceText(filePath);
     }
@@ -917,7 +917,7 @@ bool MainFrame::HandleFileTreeBrowserConfirmOverwrite(const FileBrowserTreePanel
 
 void MainFrame::HandleFileTreeBrowserDestinationUpdated(const wxFileName& destination) {
     if (IsSameFilePath(m_currentDocument, destination) && !m_markdownEditorPanel->HasUnsavedChanges()) {
-        (void)m_markdownEditorPanel->OpenFile(destination);
+        m_markdownEditorPanel->OpenFile(destination);
     }
 }
 
@@ -955,7 +955,7 @@ void MainFrame::HandleFileTreeBrowserPathMoved(const FileBrowserTreePanel::MoveP
         // Clear the old path and watcher before opening: the source no longer
         // exists, so a normal OpenFile would prompt to recreate the removed file.
         m_markdownEditorPanel->DiscardDocument();
-        (void)m_markdownEditorPanel->OpenFile(relocated);
+        m_markdownEditorPanel->OpenFile(relocated);
     } else {
         // A move can replace the open destination without moving its path.
         HandleFileTreeBrowserDestinationUpdated(destination);
