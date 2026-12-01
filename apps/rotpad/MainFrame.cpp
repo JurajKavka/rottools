@@ -126,6 +126,7 @@ MainFrame::MainFrame(wxWindow* parent, const wxFileName& initialDirectory) : Mai
          .onRenameError = std::bind_front(&MainFrame::HandleFileTreeBrowserRenameError, this)},
         {{_("Supported text files"), {"txt", "json", "csv", "md", "sql"}},
          {_("All files"), {FileBrowserTreePanel::kFilterAllFiles}}});
+    Bind(wxEVT_UPDATE_UI, &FileBrowserTreePanel::HandleUpdateOpenMenuItem, m_fileBrowserPanel, wxID_OPEN);
     m_textEditorPanel = new TextEditorPanel(m_mainSplitter);
     m_textEditorPanel->SetEditorFont(rottools::LoadEditorFont(m_textEditorPanel->GetEditorFont()));
     m_textEditorPanel->SetWordWrap(true);
@@ -191,6 +192,9 @@ void MainFrame::HandleAboutMenuItemClick(wxCommandEvent&) {
 }
 
 void MainFrame::HandleOpenFileMenuItemClick(wxCommandEvent& event) {
+    if (event.GetId() == wxID_OPEN && m_fileBrowserPanel && m_fileBrowserPanel->HandleOpenMenuCommand()) {
+        return;
+    }
     wxFileDialog openFileDialog(this, "Open Text File", "", "", kTextFileWildcard, wxFD_OPEN | wxFD_FILE_MUST_EXIST);
 
     if (openFileDialog.ShowModal() == wxID_CANCEL) {

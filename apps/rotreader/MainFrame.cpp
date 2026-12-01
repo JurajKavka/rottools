@@ -165,6 +165,7 @@ MainFrame::MainFrame(wxWindow* parent, const wxFileName& initialDirectory) : Mai
          .onPathCopied = std::bind_front(&MainFrame::HandleFileTreeBrowserDestinationUpdated, this),
          .onRenameError = std::bind_front(&MainFrame::HandleFileTreeBrowserRenameError, this)},
         {{_("Markdown"), {"md", "markdown"}}, {_("All files"), {FileBrowserTreePanel::kFilterAllFiles}}});
+    Bind(wxEVT_UPDATE_UI, &FileBrowserTreePanel::HandleUpdateOpenMenuItem, m_fileBrowserPanel, wxID_OPEN);
 
     m_rightSplitter =
         new wxSplitterWindow(m_mainSplitter, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxSP_3D | wxSP_LIVE_UPDATE);
@@ -256,6 +257,9 @@ void MainFrame::HandleCloseWindow(wxCloseEvent& event) {
 }
 
 void MainFrame::HandleOpenFileMenuItemClick(wxCommandEvent& event) {
+    if (event.GetId() == wxID_OPEN && m_fileBrowserPanel && m_fileBrowserPanel->HandleOpenMenuCommand()) {
+        return;
+    }
     const std::optional<wxFileName> selectedFile = HandleSelectOpenFile();
     if (selectedFile) {
         HandleOpenFile(*selectedFile);

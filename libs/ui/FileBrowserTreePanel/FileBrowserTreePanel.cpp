@@ -7,6 +7,7 @@
 #include <wx/imaglist.h>
 #include <wx/menu.h>
 #include <wx/object.h>
+#include <wx/platinfo.h>
 #include <wx/stockitem.h>
 
 #include <algorithm>
@@ -24,6 +25,10 @@
 #endif
 
 namespace {
+bool UsesMacFileBrowserShortcuts() {
+    return wxPlatformInfo::Get().GetPortId() == wxPORT_OSX;
+}
+
 enum TreeIconIndex {
     kFolderIconIndex,
     kMarkdownFileIconIndex,
@@ -83,6 +88,8 @@ FileBrowserTreePanel::FileBrowserTreePanel(wxWindow* parent, Callbacks callbacks
     m_dataViewTreeCtrl1->Bind(wxEVT_DATAVIEW_ITEM_ACTIVATED, &FileBrowserTreePanel::HandleItemActivated, this);
     m_dataViewTreeCtrl1->Bind(wxEVT_DATAVIEW_ITEM_CONTEXT_MENU, &FileBrowserTreePanel::HandleItemContextMenu, this);
     m_dataViewTreeCtrl1->Bind(wxEVT_DATAVIEW_ITEM_START_EDITING, &FileBrowserTreePanel::HandleItemStartEditing, this);
+    m_dataViewTreeCtrl1->Bind(wxEVT_DATAVIEW_ITEM_EDITING_DONE, &FileBrowserTreePanel::HandleItemEditingDone, this);
+    m_dataViewTreeCtrl1->Bind(wxEVT_SET_FOCUS, &FileBrowserTreePanel::HandleTreeFocus, this);
     m_dataViewTreeCtrl1->Bind(wxEVT_CHAR_HOOK, &FileBrowserTreePanel::HandleTreeKeyDown, this);
     m_dataViewTreeCtrl1->Bind(wxEVT_MENU, &FileBrowserTreePanel::HandleCutCommand, this, wxID_CUT);
     m_dataViewTreeCtrl1->Bind(wxEVT_MENU, &FileBrowserTreePanel::HandleCopyCommand, this, wxID_COPY);
@@ -245,6 +252,7 @@ void FileBrowserTreePanel::HandleDirectoryScanComplete(DirectoryScannerEvent& ev
     // Replacing rows can end an inline edit while the old items are being removed.
     m_listedDirectory.Clear();
     UpdateTree(event.files);
+    m_editingName = false;
     m_listedDirectory = wxFileName::DirName(event.currentDirectory.GetFullPath());
     if (m_callbacks.onDirectoryChanged) {
         m_callbacks.onDirectoryChanged(event.currentDirectory);
@@ -292,12 +300,56 @@ void FileBrowserTreePanel::ApplySelectedFileType() {
 }
 
 void FileBrowserTreePanel::HandleItemActivated(wxDataViewEvent& event) {
+    // wxOSX sends a column-less activation for Return before sending the key event.
+    if (UsesMacFileBrowserShortcuts() && event.GetColumn() == -1) {
+        event.Skip();
+        return;
+    }
+    if (!IsSameFilePath(m_listedDirectory, m_currentPath)) {
+        return;
+    }
     const wxFileName path = ResolveItemPath(event.GetItem());
     if (!path.IsOk()) {
         return;
     }
 
     OpenPath(path);
+}
+
+wxFileName FileBrowserTreePanel::GetFocusedSelectionPath() const {
+    if (!ContainsFocus(m_dataViewTreeCtrl1) || !IsSameFilePath(m_listedDirectory, m_currentPath)) {
+        return {};
+    }
+    return ResolveItemPath(m_dataViewTreeCtrl1->GetSelection());
+}
+
+bool FileBrowserTreePanel::HandleOpenMenuCommand() {
+    if (!UsesMacFileBrowserShortcuts()) {
+        return false;
+    }
+    if (IsEditingName()) {
+        return true;
+    }
+    const wxFileName path = GetFocusedSelectionPath();
+    if (!path.IsOk()) {
+        return false;
+    }
+    OpenPath(path);
+    return true;
+}
+
+void FileBrowserTreePanel::HandleUpdateOpenMenuItem(wxUpdateUIEvent& event) {
+    if (!UsesMacFileBrowserShortcuts()) {
+        event.Skip();
+        return;
+    }
+    const bool isEditing = IsEditingName();
+    event.Enable(!isEditing);
+    if (!isEditing && GetFocusedSelectionPath().IsOk()) {
+        event.SetText(_("Open Selected Item") + wxS("\t") + wxGetStockAccelerator(wxID_OPEN).ToString());
+    } else {
+        event.SetText(wxGetStockLabel(wxID_OPEN, wxSTOCK_WITH_MNEMONIC | wxSTOCK_WITH_ACCELERATOR));
+    }
 }
 
 wxFileName FileBrowserTreePanel::ResolveItemPath(const wxDataViewItem& item) const {
@@ -524,17 +576,39 @@ bool FileBrowserTreePanel::CanRenameItem(const wxDataViewItem& item) const {
            m_dataViewTreeCtrl1->GetItemText(item) != "..";
 }
 
+bool FileBrowserTreePanel::IsEditingName() const {
+    // The wxOSX field editor has no associated wxWindow.
+    return m_dataViewTreeCtrl1->GetColumn(0)->GetRenderer()->GetEditorCtrl() ||
+           (m_editingName && wxWindow::FindFocus() == nullptr);
+}
+
 void FileBrowserTreePanel::BeginRename(const wxDataViewItem& item) {
     if (CanRenameItem(item)) {
         m_dataViewTreeCtrl1->SetFocus();
         m_dataViewTreeCtrl1->EditItem(item, m_dataViewTreeCtrl1->GetColumn(0));
+        if (UsesMacFileBrowserShortcuts()) {
+            m_editingName = wxWindow::FindFocus() == nullptr;
+        }
     }
+}
+
+void FileBrowserTreePanel::HandleTreeFocus(wxFocusEvent& event) {
+    // An unchanged wxOSX edit can return focus without an editing-done event.
+    m_editingName = false;
+    event.Skip();
 }
 
 void FileBrowserTreePanel::HandleItemStartEditing(wxDataViewEvent& event) {
     if (!CanRenameItem(event.GetItem()) || m_dataViewTreeCtrl1->GetSelectedItemsCount() != 1) {
         event.Veto();
+        return;
     }
+    m_editingName = UsesMacFileBrowserShortcuts();
+}
+
+void FileBrowserTreePanel::HandleItemEditingDone(wxDataViewEvent& event) {
+    m_editingName = false;
+    event.Skip();
 }
 
 void FileBrowserTreePanel::HandleNameEdited(const wxDataViewItem& item, const wxString& newName) {
@@ -671,33 +745,33 @@ void FileBrowserTreePanel::HandleItemContextMenu(wxDataViewEvent& event) {
 }
 
 void FileBrowserTreePanel::HandleTreeKeyDown(wxKeyEvent& event) {
-    if (m_dataViewTreeCtrl1->GetColumn(0)->GetRenderer()->GetEditorCtrl()) {
+    if (IsEditingName()) {
         event.Skip();
         return;
     }
 
+    const bool usesMacShortcuts = UsesMacFileBrowserShortcuts();
     const int key = event.GetKeyCode();
-#ifndef __WXOSX__
-    if (key == WXK_F2 && event.GetModifiers() == wxMOD_NONE) {
+    const int modifiers = event.GetModifiers();
+    const bool isRenameKey = usesMacShortcuts ? (key == WXK_RETURN || key == WXK_NUMPAD_ENTER) : key == WXK_F2;
+    if (isRenameKey && modifiers == wxMOD_NONE) {
         BeginRename(m_dataViewTreeCtrl1->GetSelection());
         return;
     }
-#endif
+
+    // Finder uses the backward Delete key and Command. Windows and Linux use forward Delete.
+    const int deleteKey = usesMacShortcuts ? WXK_BACK : WXK_DELETE;
+    const int trashModifiers = usesMacShortcuts ? wxMOD_CMD : wxMOD_NONE;
+    const int permanentModifiers = trashModifiers | (usesMacShortcuts ? wxMOD_ALT : wxMOD_SHIFT);
     std::optional<DeleteMode> mode;
-#ifdef __WXOSX__
-    // Finder: Command+Delete moves to Trash; Option+Command+Delete removes immediately.
-    if (key == WXK_BACK && event.CmdDown() && !event.ShiftDown() && !event.ControlDown()) {
-        mode = event.AltDown() ? DeleteMode::Permanent : DeleteMode::Trash;
+    if (key == deleteKey && modifiers == trashModifiers) {
+        mode = DeleteMode::Trash;
+    } else if (key == deleteKey && modifiers == permanentModifiers) {
+        mode = DeleteMode::Permanent;
     }
-#else
-    // Windows and Linux file managers: Delete uses Trash, Shift+Delete bypasses it.
-    if (key == WXK_DELETE && !event.CmdDown() && !event.AltDown()) {
-        mode = event.ShiftDown() ? DeleteMode::Permanent : DeleteMode::Trash;
-    }
-#endif
     const bool canConfirm = mode && ((*mode == DeleteMode::Trash && m_callbacks.onConfirmMoveToTrash) ||
                                      (*mode == DeleteMode::Permanent && m_callbacks.onConfirmPermanentlyDelete));
-    if (canConfirm) {
+    if (canConfirm && IsSameFilePath(m_listedDirectory, m_currentPath)) {
         const auto paths = GetSelectedDeletePaths();
         if (!paths.empty()) {
             if (*mode == DeleteMode::Trash) {
