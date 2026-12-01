@@ -166,6 +166,7 @@ class FileBrowserTreePanel : public FileBrowserTreePanelWx {
     ScrollBehavior m_scrollBehavior = ScrollBehavior::ResetToTop;
 
     Callbacks m_callbacks;
+    const wxWindowIDRef m_renameCommandId{wxWindow::NewControlId()};
     bool m_editingName = false;
 
     void UpdateTree(const std::vector<FileEntry>& entries);
@@ -197,7 +198,8 @@ class FileBrowserTreePanel : public FileBrowserTreePanelWx {
     void ApplySelectedFileType();
     void HandleItemActivated(wxDataViewEvent& event);
     void HandleItemContextMenu(wxDataViewEvent& event);
-    void HandleTreeKeyDown(wxKeyEvent& event);
+    void HandleDeleteShortcut(wxKeyEvent& event);
+    void HandleRenameCommand(wxCommandEvent& event);
     void HandleCutCommand(wxCommandEvent& event);
     void HandleCopyCommand(wxCommandEvent& event);
     void HandlePasteCommand(wxCommandEvent& event);

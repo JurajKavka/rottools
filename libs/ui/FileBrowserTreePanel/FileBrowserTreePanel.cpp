@@ -90,7 +90,8 @@ FileBrowserTreePanel::FileBrowserTreePanel(wxWindow* parent, Callbacks callbacks
     m_dataViewTreeCtrl1->Bind(wxEVT_DATAVIEW_ITEM_START_EDITING, &FileBrowserTreePanel::HandleItemStartEditing, this);
     m_dataViewTreeCtrl1->Bind(wxEVT_DATAVIEW_ITEM_EDITING_DONE, &FileBrowserTreePanel::HandleItemEditingDone, this);
     m_dataViewTreeCtrl1->Bind(wxEVT_SET_FOCUS, &FileBrowserTreePanel::HandleTreeFocus, this);
-    m_dataViewTreeCtrl1->Bind(wxEVT_CHAR_HOOK, &FileBrowserTreePanel::HandleTreeKeyDown, this);
+    m_dataViewTreeCtrl1->Bind(wxEVT_CHAR_HOOK, &FileBrowserTreePanel::HandleDeleteShortcut, this);
+    m_dataViewTreeCtrl1->Bind(wxEVT_MENU, &FileBrowserTreePanel::HandleRenameCommand, this, m_renameCommandId);
     m_dataViewTreeCtrl1->Bind(wxEVT_MENU, &FileBrowserTreePanel::HandleCutCommand, this, wxID_CUT);
     m_dataViewTreeCtrl1->Bind(wxEVT_MENU, &FileBrowserTreePanel::HandleCopyCommand, this, wxID_COPY);
     m_dataViewTreeCtrl1->Bind(wxEVT_MENU, &FileBrowserTreePanel::HandlePasteCommand, this, wxID_PASTE);
@@ -98,11 +99,18 @@ FileBrowserTreePanel::FileBrowserTreePanel(wxWindow* parent, Callbacks callbacks
     m_dataViewTreeCtrl1->Bind(wxEVT_UPDATE_UI, &FileBrowserTreePanel::HandleUpdateCopyCommand, this, wxID_COPY);
     m_dataViewTreeCtrl1->Bind(wxEVT_UPDATE_UI, &FileBrowserTreePanel::HandleUpdatePasteCommand, this, wxID_PASTE);
 
-    // Stock accelerators use Command on macOS and Ctrl on Windows/Linux.
-    // Keep the table on the tree so it also works in hosts without an Edit menu.
-    const wxAcceleratorEntry editingAccelerators[] = {wxGetStockAccelerator(wxID_CUT), wxGetStockAccelerator(wxID_COPY),
-                                                      wxGetStockAccelerator(wxID_PASTE)};
-    m_dataViewTreeCtrl1->SetAcceleratorTable(wxAcceleratorTable(WXSIZEOF(editingAccelerators), editingAccelerators));
+    const bool usesMacShortcuts = UsesMacFileBrowserShortcuts();
+    std::vector<wxAcceleratorEntry> shortcuts{
+        wxGetStockAccelerator(wxID_CUT),
+        wxGetStockAccelerator(wxID_COPY),
+        wxGetStockAccelerator(wxID_PASTE),
+        {wxACCEL_NORMAL, usesMacShortcuts ? WXK_RETURN : WXK_F2, m_renameCommandId},
+    };
+    if (usesMacShortcuts) {
+        shortcuts.emplace_back(wxACCEL_NORMAL, WXK_NUMPAD_ENTER, m_renameCommandId);
+    }
+    m_dataViewTreeCtrl1->SetAcceleratorTable(
+        wxAcceleratorTable(static_cast<int>(shortcuts.size()), shortcuts.data()));
 
     // Use the first supplied file type for the initial scan.
     ApplySelectedFileType();
@@ -592,6 +600,14 @@ void FileBrowserTreePanel::BeginRename(const wxDataViewItem& item) {
     }
 }
 
+void FileBrowserTreePanel::HandleRenameCommand(wxCommandEvent& event) {
+    if (IsEditingName() || !ContainsFocus(m_dataViewTreeCtrl1)) {
+        event.Skip();
+        return;
+    }
+    BeginRename(m_dataViewTreeCtrl1->GetSelection());
+}
+
 void FileBrowserTreePanel::HandleTreeFocus(wxFocusEvent& event) {
     // An unchanged wxOSX edit can return focus without an editing-done event.
     m_editingName = false;
@@ -744,29 +760,30 @@ void FileBrowserTreePanel::HandleItemContextMenu(wxDataViewEvent& event) {
     ShowBrowserContextMenu(item, path, path.IsOk() ? GetSelectedDeletePaths() : std::vector<DeletePrompt>{});
 }
 
-void FileBrowserTreePanel::HandleTreeKeyDown(wxKeyEvent& event) {
+void FileBrowserTreePanel::HandleDeleteShortcut(wxKeyEvent& event) {
     if (IsEditingName()) {
         event.Skip();
         return;
     }
 
-    const bool usesMacShortcuts = UsesMacFileBrowserShortcuts();
-    const int key = event.GetKeyCode();
-    const int modifiers = event.GetModifiers();
-    const bool isRenameKey = usesMacShortcuts ? (key == WXK_RETURN || key == WXK_NUMPAD_ENTER) : key == WXK_F2;
-    if (isRenameKey && modifiers == wxMOD_NONE) {
-        BeginRename(m_dataViewTreeCtrl1->GetSelection());
+    struct DeleteShortcuts {
+        int key;
+        int trashModifiers;
+        int permanentModifiers;
+    };
+    static const DeleteShortcuts shortcuts =
+        UsesMacFileBrowserShortcuts() ? DeleteShortcuts{WXK_BACK, wxMOD_CMD, wxMOD_CMD | wxMOD_ALT}
+                                      : DeleteShortcuts{WXK_DELETE, wxMOD_NONE, wxMOD_SHIFT};
+    if (event.GetKeyCode() != shortcuts.key) {
+        event.Skip();
         return;
     }
 
-    // Finder uses the backward Delete key and Command. Windows and Linux use forward Delete.
-    const int deleteKey = usesMacShortcuts ? WXK_BACK : WXK_DELETE;
-    const int trashModifiers = usesMacShortcuts ? wxMOD_CMD : wxMOD_NONE;
-    const int permanentModifiers = trashModifiers | (usesMacShortcuts ? wxMOD_ALT : wxMOD_SHIFT);
+    const int modifiers = event.GetModifiers();
     std::optional<DeleteMode> mode;
-    if (key == deleteKey && modifiers == trashModifiers) {
+    if (modifiers == shortcuts.trashModifiers) {
         mode = DeleteMode::Trash;
-    } else if (key == deleteKey && modifiers == permanentModifiers) {
+    } else if (modifiers == shortcuts.permanentModifiers) {
         mode = DeleteMode::Permanent;
     }
     const bool canConfirm = mode && ((*mode == DeleteMode::Trash && m_callbacks.onConfirmMoveToTrash) ||
