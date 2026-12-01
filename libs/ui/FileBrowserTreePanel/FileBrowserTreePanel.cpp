@@ -6,6 +6,7 @@
 #include <wx/filefn.h>
 #include <wx/imaglist.h>
 #include <wx/menu.h>
+#include <wx/object.h>
 #include <wx/stockitem.h>
 
 #include <algorithm>
@@ -74,10 +75,9 @@ std::error_code MovePathToTrash(const wxFileName& path) {
 FileBrowserTreePanel::FileBrowserTreePanel(wxWindow* parent, Callbacks callbacks,
                                            std::vector<FileTypeFilter> fileTypeFilter)
     : FileBrowserTreePanelWx(parent), m_fileTypeFilters(std::move(fileTypeFilter)), m_callbacks(std::move(callbacks)) {
-    auto* fileBrowserTreeStore =
-        new FileBrowserTreeStore(std::bind_front(&FileBrowserTreePanel::HandleNameEdited, this));
-    m_dataViewTreeCtrl1->AssociateModel(fileBrowserTreeStore);
-    fileBrowserTreeStore->DecRef();
+    wxObjectDataPtr<FileBrowserTreeStore> fileBrowserTreeStore(
+        new FileBrowserTreeStore(std::bind_front(&FileBrowserTreePanel::HandleNameEdited, this)));
+    m_dataViewTreeCtrl1->AssociateModel(fileBrowserTreeStore.get());
 
     Bind(wxEVT_DIRECTORY_SCAN_COMPLETE, &FileBrowserTreePanel::HandleDirectoryScanComplete, this);
     m_dataViewTreeCtrl1->Bind(wxEVT_DATAVIEW_ITEM_ACTIVATED, &FileBrowserTreePanel::HandleItemActivated, this);

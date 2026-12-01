@@ -5,6 +5,7 @@
 #include <functional>
 #include <utility>
 
+/** Tree model that forwards committed inline filename edits to FileBrowserTreePanel. */
 class FileBrowserTreeStore : public wxDataViewTreeStore {
    public:
     using NameEditedCallback = std::function<void(const wxDataViewItem&, const wxString&)>;
@@ -13,9 +14,11 @@ class FileBrowserTreeStore : public wxDataViewTreeStore {
 
     bool SetValue(const wxVariant& value, const wxDataViewItem& item, unsigned int) override {
         wxDataViewIconText label;
+        // wxWidgets overloads << to extract the icon and text from the wxVariant into label.
         label << value;
         m_onNameEdited(item, label.GetText());
-        // A label changes only after the filesystem rename succeeds.
+        // Tell wxWidgets that SetValue left the row unchanged.
+        // The panel calls SetItemText after a successful filesystem rename.
         return false;
     }
 
