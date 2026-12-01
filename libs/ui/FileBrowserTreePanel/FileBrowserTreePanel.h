@@ -59,6 +59,13 @@ class FileBrowserTreePanel : public FileBrowserTreePanelWx {
     };
     using CopyErrorCallback = std::function<void(const std::vector<CopyError>&)>;
 
+    struct RenameError {
+        wxString oldName;
+        wxString newName;
+        std::error_code error;
+    };
+    using RenameErrorCallback = std::function<void(const RenameError&)>;
+
     struct OverwritePrompt {
         wxFileName source;
         wxFileName destination;
@@ -69,6 +76,7 @@ class FileBrowserTreePanel : public FileBrowserTreePanelWx {
     struct MovePrompt {
         wxFileName path;
         bool isDirectory = false;
+        bool isRename = false;
     };
     using BeforeMoveCallback = std::function<bool(const std::vector<MovePrompt>&)>;
     using PathMovedCallback = std::function<void(const MovePrompt&, const wxFileName& destination)>;
@@ -92,9 +100,9 @@ class FileBrowserTreePanel : public FileBrowserTreePanelWx {
         DeleteErrorCallback onDeleteError;
         /** Reports all failed moves together so the host can present one error. */
         MoveErrorCallback onMoveError;
-        /** Called once before any paste moves. False cancels the entire batch; omission allows it. */
+        /** Called before a rename or a batch of paste moves. False cancels the operation. */
         BeforeMoveCallback onBeforeMove;
-        /** Reports successful moves with the full destination path, using directory form for folders. */
+        /** Reports successful moves and renames with the full destination path, using directory form for folders. */
         PathMovedCallback onPathMoved;
         /** Reports all failed copies together so the host can present one error. */
         CopyErrorCallback onCopyError;
@@ -102,6 +110,8 @@ class FileBrowserTreePanel : public FileBrowserTreePanelWx {
         ConfirmOverwriteCallback onConfirmOverwrite;
         /** Reports a successful copy, allowing the host to reload an open destination. */
         PathCopiedCallback onPathCopied;
+        /** Reports a failed rename so the host can present the error. */
+        RenameErrorCallback onRenameError;
     };
 
     /**
@@ -144,6 +154,7 @@ class FileBrowserTreePanel : public FileBrowserTreePanelWx {
     std::vector<FileTypeFilter> m_fileTypeFilters;
     int m_fileTypeSelection = 0;
     wxFileName m_currentPath;
+    wxFileName m_listedDirectory;
     std::vector<wxString> m_savedSelectionTexts;
     /// Text of the row at the top of the viewport, saved so a KeepPosition
     /// re-list can scroll back to it (item handles do not survive the rebuild)
@@ -164,6 +175,11 @@ class FileBrowserTreePanel : public FileBrowserTreePanelWx {
     void PastePaths(const wxFileName& destination);
     [[nodiscard]] wxFileName PasteDestination(const wxFileName& path) const;
     void CreateFolder();
+    [[nodiscard]] bool CanRenameItem(const wxDataViewItem& item) const;
+    void BeginRename(const wxDataViewItem& item);
+    void HandleItemStartEditing(wxDataViewEvent& event);
+    void HandleNameEdited(const wxDataViewItem& item, const wxString& newName);
+    void HandleRename(const wxFileName& directory, const MovePrompt& source, const wxString& newName);
     [[nodiscard]] std::vector<DeletePrompt> GetSelectedDeletePaths() const;
     void MoveToTrash(const std::vector<DeletePrompt>& paths);
     void PermanentlyDelete(const std::vector<DeletePrompt>& paths);
@@ -180,5 +196,6 @@ class FileBrowserTreePanel : public FileBrowserTreePanelWx {
     void HandleUpdateCutCommand(wxUpdateUIEvent& event);
     void HandleUpdateCopyCommand(wxUpdateUIEvent& event);
     void HandleUpdatePasteCommand(wxUpdateUIEvent& event);
-    void ShowBrowserContextMenu(wxWindow* owner, const wxFileName& path, const std::vector<DeletePrompt>& deletePaths);
+    void ShowBrowserContextMenu(const wxDataViewItem& row, const wxFileName& path,
+                                const std::vector<DeletePrompt>& deletePaths);
 };

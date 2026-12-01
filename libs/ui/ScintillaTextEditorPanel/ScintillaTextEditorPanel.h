@@ -215,7 +215,8 @@ class ScintillaTextEditorPanel : public ScintillaTextEditorPanelWx {
     /** Clear the current document without prompting after its discard was explicitly confirmed. */
     void DiscardDocument();
     [[nodiscard]] bool ShowOpenDialog();
-    [[nodiscard]] bool OpenFile(const wxFileName& filePath);
+    /** Opens a document and reports errors through onError. Returns false on failure or cancellation. */
+    bool OpenFile(const wxFileName& filePath);
     [[nodiscard]] bool Save();
     [[nodiscard]] bool SaveAs();
     [[nodiscard]] bool ConfirmSaveBeforeDiscard();

@@ -75,6 +75,18 @@ int main() {
             Expect(contents == "hello", "name clash preserves file contents");
         }
         Expect(manager::Rename(source / "note.txt", "renamed.txt").Succeeded(), "rename file");
+        Expect(manager::Rename(source / "renamed.txt", "Renamed.txt").Succeeded(), "change filename case");
+        {
+            const fs::directory_iterator renamedEntry(source);
+            Expect(renamedEntry != fs::directory_iterator{} && renamedEntry->path().filename() == "Renamed.txt",
+                   "directory entry uses the new case");
+        }
+        Expect(manager::Rename(source / "Renamed.txt", "renamed.txt").Succeeded(), "restore filename case");
+        Expect(manager::CreateTextFile(source, "occupied.txt").Succeeded(), "create rename destination");
+        Expect(!manager::Rename(source / "renamed.txt", "occupied.txt").Succeeded() &&
+                   ReadContents(source / "renamed.txt") == "hello" && ReadContents(source / "occupied.txt").empty(),
+               "rename collision preserves both files");
+        Expect(manager::Delete(source / "occupied.txt").Succeeded(), "delete rename destination");
         Expect(manager::CreateNewDirectory(source, "nested").Succeeded(), "create nested directory");
         Expect(manager::Rename(source / "nested", "subdir").Succeeded(), "rename directory");
 
