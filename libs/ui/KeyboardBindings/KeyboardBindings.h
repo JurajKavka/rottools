@@ -8,7 +8,7 @@
 
 namespace rottools::ui {
 
-enum class KeyboardOperation { RenameFile, Cut, Copy, Paste };
+enum class KeyboardOperation { RenameFile, MoveToTrash, PermanentlyDelete, Cut, Copy, Paste };
 
 // Owns the accelerator table of a window for its lifetime. The window must
 // outlive this object; pass any other entries needed by the window here.
@@ -30,12 +30,18 @@ class KeyboardBindings {
         bool enabled = true;
     };
 
+    struct CommandIds {
+        wxWindowIDRef rename{wxWindow::NewControlId()};
+        wxWindowIDRef trash{wxWindow::NewControlId()};
+        wxWindowIDRef permanentDelete{wxWindow::NewControlId()};
+    };
+
     void UpdateTable();
 
     wxWindow& m_window;
     wxAcceleratorTable m_originalTable;
     std::vector<wxAcceleratorEntry> m_otherEntries;
-    wxWindowIDRef m_renameId;
+    CommandIds m_commandIds;
     std::map<KeyboardOperation, Binding> m_bindings;
     bool m_isMac;
 };

@@ -91,13 +91,16 @@ FileBrowserTreePanel::FileBrowserTreePanel(wxWindow* parent, Callbacks callbacks
     m_dataViewTreeCtrl1->Bind(wxEVT_DATAVIEW_ITEM_START_EDITING, &FileBrowserTreePanel::HandleItemStartEditing, this);
     m_dataViewTreeCtrl1->Bind(wxEVT_DATAVIEW_ITEM_EDITING_DONE, &FileBrowserTreePanel::HandleItemEditingDone, this);
     m_dataViewTreeCtrl1->Bind(wxEVT_SET_FOCUS, &FileBrowserTreePanel::HandleTreeFocus, this);
-    m_dataViewTreeCtrl1->Bind(wxEVT_CHAR_HOOK, &FileBrowserTreePanel::HandleDeleteShortcut, this);
     using rottools::ui::KeyboardOperation;
     const int renameId = m_keyboardBindings.RegisterEvent(KeyboardOperation::RenameFile);
+    const int trashId = m_keyboardBindings.RegisterEvent(KeyboardOperation::MoveToTrash);
+    const int permanentDeleteId = m_keyboardBindings.RegisterEvent(KeyboardOperation::PermanentlyDelete);
     m_keyboardBindings.RegisterEvent(KeyboardOperation::Cut);
     m_keyboardBindings.RegisterEvent(KeyboardOperation::Copy);
     m_keyboardBindings.RegisterEvent(KeyboardOperation::Paste);
     m_dataViewTreeCtrl1->Bind(wxEVT_MENU, &FileBrowserTreePanel::HandleRenameCommand, this, renameId);
+    m_dataViewTreeCtrl1->Bind(wxEVT_MENU, &FileBrowserTreePanel::HandleTrashCommand, this, trashId);
+    m_dataViewTreeCtrl1->Bind(wxEVT_MENU, &FileBrowserTreePanel::HandlePermanentDeleteCommand, this, permanentDeleteId);
     m_dataViewTreeCtrl1->Bind(wxEVT_MENU, &FileBrowserTreePanel::HandleCutCommand, this, wxID_CUT);
     m_dataViewTreeCtrl1->Bind(wxEVT_MENU, &FileBrowserTreePanel::HandleCopyCommand, this, wxID_COPY);
     m_dataViewTreeCtrl1->Bind(wxEVT_MENU, &FileBrowserTreePanel::HandlePasteCommand, this, wxID_PASTE);
@@ -607,6 +610,8 @@ void FileBrowserTreePanel::HandleTreeFocus(wxFocusEvent& event) {
     // An unchanged wxOSX edit can return focus without an editing-done event.
     m_editingName = false;
     m_keyboardBindings.SetEnabled(rottools::ui::KeyboardOperation::RenameFile, true);
+    m_keyboardBindings.SetEnabled(rottools::ui::KeyboardOperation::MoveToTrash, true);
+    m_keyboardBindings.SetEnabled(rottools::ui::KeyboardOperation::PermanentlyDelete, true);
     event.Skip();
 }
 
@@ -617,11 +622,15 @@ void FileBrowserTreePanel::HandleItemStartEditing(wxDataViewEvent& event) {
     }
     m_editingName = UsesMacFileBrowserShortcuts();
     m_keyboardBindings.SetEnabled(rottools::ui::KeyboardOperation::RenameFile, false);
+    m_keyboardBindings.SetEnabled(rottools::ui::KeyboardOperation::MoveToTrash, false);
+    m_keyboardBindings.SetEnabled(rottools::ui::KeyboardOperation::PermanentlyDelete, false);
 }
 
 void FileBrowserTreePanel::HandleItemEditingDone(wxDataViewEvent& event) {
     m_editingName = false;
     m_keyboardBindings.SetEnabled(rottools::ui::KeyboardOperation::RenameFile, true);
+    m_keyboardBindings.SetEnabled(rottools::ui::KeyboardOperation::MoveToTrash, true);
+    m_keyboardBindings.SetEnabled(rottools::ui::KeyboardOperation::PermanentlyDelete, true);
     event.Skip();
 }
 
@@ -758,38 +767,22 @@ void FileBrowserTreePanel::HandleItemContextMenu(wxDataViewEvent& event) {
     ShowBrowserContextMenu(item, path, path.IsOk() ? GetSelectedDeletePaths() : std::vector<DeletePrompt>{});
 }
 
-void FileBrowserTreePanel::HandleDeleteShortcut(wxKeyEvent& event) {
-    if (IsEditingName()) {
-        event.Skip();
-        return;
-    }
+void FileBrowserTreePanel::HandleTrashCommand(wxCommandEvent& event) {
+    HandleDeleteCommand(DeleteMode::Trash, event);
+}
 
-    struct DeleteShortcuts {
-        int key;
-        int trashModifiers;
-        int permanentModifiers;
-    };
-    static const DeleteShortcuts shortcuts =
-        UsesMacFileBrowserShortcuts() ? DeleteShortcuts{WXK_BACK, wxMOD_CMD, wxMOD_CMD | wxMOD_ALT}
-                                      : DeleteShortcuts{WXK_DELETE, wxMOD_NONE, wxMOD_SHIFT};
-    if (event.GetKeyCode() != shortcuts.key) {
-        event.Skip();
-        return;
-    }
+void FileBrowserTreePanel::HandlePermanentDeleteCommand(wxCommandEvent& event) {
+    HandleDeleteCommand(DeleteMode::Permanent, event);
+}
 
-    const int modifiers = event.GetModifiers();
-    std::optional<DeleteMode> mode;
-    if (modifiers == shortcuts.trashModifiers) {
-        mode = DeleteMode::Trash;
-    } else if (modifiers == shortcuts.permanentModifiers) {
-        mode = DeleteMode::Permanent;
-    }
-    const bool canConfirm = mode && ((*mode == DeleteMode::Trash && m_callbacks.onConfirmMoveToTrash) ||
-                                     (*mode == DeleteMode::Permanent && m_callbacks.onConfirmPermanentlyDelete));
-    if (canConfirm && IsSameFilePath(m_listedDirectory, m_currentPath)) {
+void FileBrowserTreePanel::HandleDeleteCommand(DeleteMode mode, wxCommandEvent& event) {
+    const bool canConfirm = (mode == DeleteMode::Trash && m_callbacks.onConfirmMoveToTrash) ||
+                            (mode == DeleteMode::Permanent && m_callbacks.onConfirmPermanentlyDelete);
+    if (!IsEditingName() && ContainsFocus(m_dataViewTreeCtrl1) && canConfirm &&
+        IsSameFilePath(m_listedDirectory, m_currentPath)) {
         const auto paths = GetSelectedDeletePaths();
         if (!paths.empty()) {
-            if (*mode == DeleteMode::Trash) {
+            if (mode == DeleteMode::Trash) {
                 MoveToTrash(paths);
             } else {
                 PermanentlyDelete(paths);

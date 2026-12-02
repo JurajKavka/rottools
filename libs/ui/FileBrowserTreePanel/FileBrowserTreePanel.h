@@ -199,7 +199,9 @@ class FileBrowserTreePanel : public FileBrowserTreePanelWx {
     void ApplySelectedFileType();
     void HandleItemActivated(wxDataViewEvent& event);
     void HandleItemContextMenu(wxDataViewEvent& event);
-    void HandleDeleteShortcut(wxKeyEvent& event);
+    void HandleTrashCommand(wxCommandEvent& event);
+    void HandlePermanentDeleteCommand(wxCommandEvent& event);
+    void HandleDeleteCommand(DeleteMode mode, wxCommandEvent& event);
     void HandleRenameCommand(wxCommandEvent& event);
     void HandleCutCommand(wxCommandEvent& event);
     void HandleCopyCommand(wxCommandEvent& event);

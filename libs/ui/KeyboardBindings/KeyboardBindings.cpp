@@ -10,7 +10,6 @@ KeyboardBindings::KeyboardBindings(wxWindow& window, std::vector<wxAcceleratorEn
     : m_window(window),
       m_originalTable(*window.GetAcceleratorTable()),
       m_otherEntries(std::move(otherEntries)),
-      m_renameId(wxWindow::NewControlId()),
       m_isMac(wxPlatformInfo::Get().GetPortId() == wxPORT_OSX) {}
 
 KeyboardBindings::~KeyboardBindings() {
@@ -20,7 +19,9 @@ KeyboardBindings::~KeyboardBindings() {
 int KeyboardBindings::RegisterEvent(KeyboardOperation operation) {
     int id = wxID_NONE;
     switch (operation) {
-        case KeyboardOperation::RenameFile: id = m_renameId; break;
+        case KeyboardOperation::RenameFile: id = m_commandIds.rename; break;
+        case KeyboardOperation::MoveToTrash: id = m_commandIds.trash; break;
+        case KeyboardOperation::PermanentlyDelete: id = m_commandIds.permanentDelete; break;
         case KeyboardOperation::Cut: id = wxID_CUT; break;
         case KeyboardOperation::Copy: id = wxID_COPY; break;
         case KeyboardOperation::Paste: id = wxID_PASTE; break;
@@ -51,6 +52,12 @@ void KeyboardBindings::UpdateTable() {
             if (m_isMac) {
                 entries.emplace_back(wxACCEL_NORMAL, WXK_NUMPAD_ENTER, binding.id);
             }
+        } else if (operation == KeyboardOperation::MoveToTrash) {
+            entries.emplace_back(m_isMac ? wxACCEL_CMD : wxACCEL_NORMAL, m_isMac ? WXK_BACK : WXK_DELETE,
+                                 binding.id);
+        } else if (operation == KeyboardOperation::PermanentlyDelete) {
+            entries.emplace_back(m_isMac ? wxACCEL_CMD | wxACCEL_ALT : wxACCEL_SHIFT,
+                                 m_isMac ? WXK_BACK : WXK_DELETE, binding.id);
         } else {
             const wxAcceleratorEntry entry = wxGetStockAccelerator(binding.id);
             if (entry.IsOk()) {
