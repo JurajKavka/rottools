@@ -10,6 +10,7 @@
 #include "FileBrowserTreePanelWx.h"
 #include "FileManagerClipboard.h"
 #include "HelperFunctions.h"
+#include "KeyboardBindings.h"
 
 class FileBrowserTreePanel : public FileBrowserTreePanelWx {
    public:
@@ -166,7 +167,7 @@ class FileBrowserTreePanel : public FileBrowserTreePanelWx {
     ScrollBehavior m_scrollBehavior = ScrollBehavior::ResetToTop;
 
     Callbacks m_callbacks;
-    const wxWindowIDRef m_renameCommandId{wxWindow::NewControlId()};
+    rottools::ui::KeyboardBindings m_keyboardBindings;
     bool m_editingName = false;
 
     void UpdateTree(const std::vector<FileEntry>& entries);

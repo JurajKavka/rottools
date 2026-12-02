@@ -5,7 +5,7 @@
         rotreader-run rotreader-run-fg rotreader-package rotreader-icons rotreader-clean \
         rotpad rotpad-all rotpad-dev rotpad-build rotpad-rebuild \
         rotpad-run rotpad-run-fg rotpad-package rotpad-icons rotpad-clean \
-        run-filetree run-flatbuttons run-headerpanel run-icons run-htmlsource run-texteditor run-scintillatexteditor \
+        run-filetree run-keyboardbindings run-flatbuttons run-headerpanel run-icons run-htmlsource run-texteditor run-scintillatexteditor \
         run-textfilepreviewdialog \
         run-dirscan run-md2html run-helpers run-filemanager run-csvparser run-csvfilepreviewdialog run-syntaxhighlighter \
         build-icons build-texteditor build-scintillatexteditor build-textfilepreviewdialog build-csvfilepreviewdialog \
@@ -119,6 +119,10 @@ run-icons: build-icons ## Run Icons smoke app (rottools::ui_icons)
 run-filetree: _demos   ## FileBrowserTreePanel   (rottools::ui_filetree)
 	cmake --build build --target rottools_ui_filetree_app
 	./build/libs/ui/FileBrowserTreePanel/rottools_ui_filetree_app
+
+run-keyboardbindings: _demos ## KeyboardBindings focus and dispatch demo
+	cmake --build build --target rottools_ui_keyboardbindings_app
+	./build/libs/ui/KeyboardBindings/rottools_ui_keyboardbindings_app
 
 run-htmlsource: _demos ## HtmlSourcePanel        (rottools::ui_htmlsource)
 	cmake --build build --target rottools_ui_htmlsource_app

@@ -6,7 +6,7 @@ target_include_directories(rottools_ui_filetree PUBLIC ${CMAKE_CURRENT_SOURCE_DI
 target_compile_features(rottools_ui_filetree PUBLIC cxx_std_20)
 # Both PUBLIC: FileBrowserTreePanel.h includes "DirectoryScanner.h" and "HelperFunctions.h".
 target_link_libraries(rottools_ui_filetree
-    PUBLIC rottools::dirscan rottools::helpers ${wxWidgets_LIBRARIES}
+    PUBLIC rottools::dirscan rottools::helpers rottools::ui_keyboardbindings ${wxWidgets_LIBRARIES}
     PRIVATE rottools::filemanager rottools::ui_icons
 )
 

@@ -1,0 +1,42 @@
+#pragma once
+
+#include <wx/accel.h>
+#include <wx/window.h>
+
+#include <map>
+#include <vector>
+
+namespace rottools::ui {
+
+enum class KeyboardOperation { RenameFile, Cut, Copy, Paste };
+
+// Owns the accelerator table of a window for its lifetime. The window must
+// outlive this object; pass any other entries needed by the window here.
+class KeyboardBindings {
+   public:
+    explicit KeyboardBindings(wxWindow& window, std::vector<wxAcceleratorEntry> otherEntries = {});
+    ~KeyboardBindings();
+    KeyboardBindings(const KeyboardBindings&) = delete;
+    KeyboardBindings& operator=(const KeyboardBindings&) = delete;
+
+    // Returns the command ID for binding wxEVT_MENU, or wxID_NONE if the
+    // operation was already registered.
+    int RegisterEvent(KeyboardOperation operation);
+    void SetEnabled(KeyboardOperation operation, bool enabled);
+
+   private:
+    struct Binding {
+        int id = wxID_NONE;
+        bool enabled = true;
+    };
+
+    void UpdateTable();
+
+    wxWindow& m_window;
+    wxAcceleratorTable m_originalTable;
+    std::vector<wxAcceleratorEntry> m_otherEntries;
+    wxWindowIDRef m_renameId;
+    std::map<KeyboardOperation, Binding> m_bindings;
+    bool m_isMac;
+};
+}  // namespace rottools::ui

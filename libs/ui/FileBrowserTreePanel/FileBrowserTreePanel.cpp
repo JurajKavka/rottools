@@ -79,7 +79,8 @@ std::error_code MovePathToTrash(const wxFileName& path) {
 
 FileBrowserTreePanel::FileBrowserTreePanel(wxWindow* parent, Callbacks callbacks,
                                            std::vector<FileTypeFilter> fileTypeFilter)
-    : FileBrowserTreePanelWx(parent), m_fileTypeFilters(std::move(fileTypeFilter)), m_callbacks(std::move(callbacks)) {
+    : FileBrowserTreePanelWx(parent), m_fileTypeFilters(std::move(fileTypeFilter)), m_callbacks(std::move(callbacks)),
+      m_keyboardBindings(*m_dataViewTreeCtrl1) {
     wxObjectDataPtr<FileBrowserTreeStore> fileBrowserTreeStore(
         new FileBrowserTreeStore(std::bind_front(&FileBrowserTreePanel::HandleNameEdited, this)));
     m_dataViewTreeCtrl1->AssociateModel(fileBrowserTreeStore.get());
@@ -91,26 +92,18 @@ FileBrowserTreePanel::FileBrowserTreePanel(wxWindow* parent, Callbacks callbacks
     m_dataViewTreeCtrl1->Bind(wxEVT_DATAVIEW_ITEM_EDITING_DONE, &FileBrowserTreePanel::HandleItemEditingDone, this);
     m_dataViewTreeCtrl1->Bind(wxEVT_SET_FOCUS, &FileBrowserTreePanel::HandleTreeFocus, this);
     m_dataViewTreeCtrl1->Bind(wxEVT_CHAR_HOOK, &FileBrowserTreePanel::HandleDeleteShortcut, this);
-    m_dataViewTreeCtrl1->Bind(wxEVT_MENU, &FileBrowserTreePanel::HandleRenameCommand, this, m_renameCommandId);
+    using rottools::ui::KeyboardOperation;
+    const int renameId = m_keyboardBindings.RegisterEvent(KeyboardOperation::RenameFile);
+    m_keyboardBindings.RegisterEvent(KeyboardOperation::Cut);
+    m_keyboardBindings.RegisterEvent(KeyboardOperation::Copy);
+    m_keyboardBindings.RegisterEvent(KeyboardOperation::Paste);
+    m_dataViewTreeCtrl1->Bind(wxEVT_MENU, &FileBrowserTreePanel::HandleRenameCommand, this, renameId);
     m_dataViewTreeCtrl1->Bind(wxEVT_MENU, &FileBrowserTreePanel::HandleCutCommand, this, wxID_CUT);
     m_dataViewTreeCtrl1->Bind(wxEVT_MENU, &FileBrowserTreePanel::HandleCopyCommand, this, wxID_COPY);
     m_dataViewTreeCtrl1->Bind(wxEVT_MENU, &FileBrowserTreePanel::HandlePasteCommand, this, wxID_PASTE);
     m_dataViewTreeCtrl1->Bind(wxEVT_UPDATE_UI, &FileBrowserTreePanel::HandleUpdateCutCommand, this, wxID_CUT);
     m_dataViewTreeCtrl1->Bind(wxEVT_UPDATE_UI, &FileBrowserTreePanel::HandleUpdateCopyCommand, this, wxID_COPY);
     m_dataViewTreeCtrl1->Bind(wxEVT_UPDATE_UI, &FileBrowserTreePanel::HandleUpdatePasteCommand, this, wxID_PASTE);
-
-    const bool usesMacShortcuts = UsesMacFileBrowserShortcuts();
-    std::vector<wxAcceleratorEntry> shortcuts{
-        wxGetStockAccelerator(wxID_CUT),
-        wxGetStockAccelerator(wxID_COPY),
-        wxGetStockAccelerator(wxID_PASTE),
-        {wxACCEL_NORMAL, usesMacShortcuts ? WXK_RETURN : WXK_F2, m_renameCommandId},
-    };
-    if (usesMacShortcuts) {
-        shortcuts.emplace_back(wxACCEL_NORMAL, WXK_NUMPAD_ENTER, m_renameCommandId);
-    }
-    m_dataViewTreeCtrl1->SetAcceleratorTable(
-        wxAcceleratorTable(static_cast<int>(shortcuts.size()), shortcuts.data()));
 
     // Use the first supplied file type for the initial scan.
     ApplySelectedFileType();
@@ -605,12 +598,15 @@ void FileBrowserTreePanel::HandleRenameCommand(wxCommandEvent& event) {
         event.Skip();
         return;
     }
-    BeginRename(m_dataViewTreeCtrl1->GetSelection());
+    if (m_dataViewTreeCtrl1->GetSelectedItemsCount() == 1) {
+        BeginRename(m_dataViewTreeCtrl1->GetSelection());
+    }
 }
 
 void FileBrowserTreePanel::HandleTreeFocus(wxFocusEvent& event) {
     // An unchanged wxOSX edit can return focus without an editing-done event.
     m_editingName = false;
+    m_keyboardBindings.SetEnabled(rottools::ui::KeyboardOperation::RenameFile, true);
     event.Skip();
 }
 
@@ -620,10 +616,12 @@ void FileBrowserTreePanel::HandleItemStartEditing(wxDataViewEvent& event) {
         return;
     }
     m_editingName = UsesMacFileBrowserShortcuts();
+    m_keyboardBindings.SetEnabled(rottools::ui::KeyboardOperation::RenameFile, false);
 }
 
 void FileBrowserTreePanel::HandleItemEditingDone(wxDataViewEvent& event) {
     m_editingName = false;
+    m_keyboardBindings.SetEnabled(rottools::ui::KeyboardOperation::RenameFile, true);
     event.Skip();
 }
 
