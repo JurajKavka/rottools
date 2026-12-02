@@ -830,10 +830,13 @@ void FileBrowserTreePanel::ShowBrowserContextMenu(const wxDataViewItem& row, con
             if (deletePaths.size() > 1) {
                 label = wxString::Format(_("Move %zu Items to %s"), deletePaths.size(), trashName.c_str());
             }
+            label += wxS("\t") + m_keyboardBindings.GetShortcutText(rottools::ui::KeyboardOperation::MoveToTrash);
             trashId = menu.Append(wxID_ANY, label)->GetId();
         }
         if (!deletePaths.empty() && m_callbacks.onConfirmPermanentlyDelete) {
-            permanentDeleteId = menu.Append(wxID_ANY, _("Delete Permanently"))->GetId();
+            const wxString label = _("Delete Permanently") + wxS("\t") +
+                                   m_keyboardBindings.GetShortcutText(rottools::ui::KeyboardOperation::PermanentlyDelete);
+            permanentDeleteId = menu.Append(wxID_ANY, label)->GetId();
         }
         menu.AppendSeparator();
     }

@@ -23,6 +23,8 @@ class KeyboardBindings {
     // operation was already registered.
     int RegisterEvent(KeyboardOperation operation);
     void SetEnabled(KeyboardOperation operation, bool enabled);
+    // Returns the primary shortcut for a registered operation, for menu labels.
+    [[nodiscard]] wxString GetShortcutText(KeyboardOperation operation) const;
 
    private:
     struct Binding {
@@ -37,6 +39,7 @@ class KeyboardBindings {
     };
 
     void UpdateTable();
+    [[nodiscard]] wxAcceleratorEntry GetPrimaryEntry(KeyboardOperation operation, int id) const;
 
     wxWindow& m_window;
     wxAcceleratorTable m_originalTable;

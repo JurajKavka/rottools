@@ -41,28 +41,43 @@ void KeyboardBindings::SetEnabled(KeyboardOperation operation, bool enabled) {
     }
 }
 
+wxString KeyboardBindings::GetShortcutText(KeyboardOperation operation) const {
+    const auto it = m_bindings.find(operation);
+    if (it == m_bindings.end()) {
+        return {};
+    }
+    const wxAcceleratorEntry entry = GetPrimaryEntry(operation, it->second.id);
+    return entry.IsOk() ? entry.ToString() : wxString{};
+}
+
+wxAcceleratorEntry KeyboardBindings::GetPrimaryEntry(KeyboardOperation operation, int id) const {
+    switch (operation) {
+        case KeyboardOperation::RenameFile:
+            return {wxACCEL_NORMAL, m_isMac ? WXK_RETURN : WXK_F2, id};
+        case KeyboardOperation::MoveToTrash:
+            return {m_isMac ? wxACCEL_CMD : wxACCEL_NORMAL, m_isMac ? WXK_BACK : WXK_DELETE, id};
+        case KeyboardOperation::PermanentlyDelete:
+            return {m_isMac ? wxACCEL_CMD | wxACCEL_ALT : wxACCEL_SHIFT, m_isMac ? WXK_BACK : WXK_DELETE, id};
+        case KeyboardOperation::Cut:
+        case KeyboardOperation::Copy:
+        case KeyboardOperation::Paste:
+            return wxGetStockAccelerator(id);
+    }
+    return {};
+}
+
 void KeyboardBindings::UpdateTable() {
     std::vector<wxAcceleratorEntry> entries = m_otherEntries;
     for (const auto& [operation, binding] : m_bindings) {
         if (!binding.enabled) {
             continue;
         }
-        if (operation == KeyboardOperation::RenameFile) {
-            entries.emplace_back(wxACCEL_NORMAL, m_isMac ? WXK_RETURN : WXK_F2, binding.id);
-            if (m_isMac) {
-                entries.emplace_back(wxACCEL_NORMAL, WXK_NUMPAD_ENTER, binding.id);
-            }
-        } else if (operation == KeyboardOperation::MoveToTrash) {
-            entries.emplace_back(m_isMac ? wxACCEL_CMD : wxACCEL_NORMAL, m_isMac ? WXK_BACK : WXK_DELETE,
-                                 binding.id);
-        } else if (operation == KeyboardOperation::PermanentlyDelete) {
-            entries.emplace_back(m_isMac ? wxACCEL_CMD | wxACCEL_ALT : wxACCEL_SHIFT,
-                                 m_isMac ? WXK_BACK : WXK_DELETE, binding.id);
-        } else {
-            const wxAcceleratorEntry entry = wxGetStockAccelerator(binding.id);
-            if (entry.IsOk()) {
-                entries.push_back(entry);
-            }
+        const wxAcceleratorEntry entry = GetPrimaryEntry(operation, binding.id);
+        if (entry.IsOk()) {
+            entries.push_back(entry);
+        }
+        if (operation == KeyboardOperation::RenameFile && m_isMac) {
+            entries.emplace_back(wxACCEL_NORMAL, WXK_NUMPAD_ENTER, binding.id);
         }
     }
     m_window.SetAcceleratorTable(entries.empty() ? wxAcceleratorTable{}
