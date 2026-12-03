@@ -795,7 +795,9 @@ void FileBrowserTreePanel::HandleDeleteCommand(DeleteMode mode, wxCommandEvent& 
 void FileBrowserTreePanel::ShowBrowserContextMenu(const wxDataViewItem& row, const wxFileName& path,
                                                  const std::vector<DeletePrompt>& deletePaths) {
     wxMenu menu;
-    const int closeId = rottools::ui::PrependCloseMenuItem(menu)->GetId();
+    wxMenuItem* closeItem = rottools::ui::PrependCloseMenuItem(menu);
+    closeItem->SetItemLabel(_("Close Browser"));
+    const int closeId = closeItem->GetId();
     menu.AppendSeparator();
 
     int openId = wxID_NONE;
@@ -814,14 +816,18 @@ void FileBrowserTreePanel::ShowBrowserContextMenu(const wxDataViewItem& row, con
         if (m_dataViewTreeCtrl1->GetSelectedItemsCount() == 1) {
             openId = menu.Append(wxID_ANY, _("Open"))->GetId();
             copyPathId = menu.Append(wxID_ANY, _("Copy Path"))->GetId();
-            if (CanRenameItem(row)) {
-                renameId = menu.Append(wxID_ANY, _("Rename"))->GetId();
-                renameName = m_dataViewTreeCtrl1->GetItemText(row);
-            }
         }
-        if (!deletePaths.empty()) {
-            cutId = menu.Append(wxID_ANY, wxGetStockLabel(wxID_CUT, stockLabelFlags))->GetId();
-            copyId = menu.Append(wxID_ANY, wxGetStockLabel(wxID_COPY, stockLabelFlags))->GetId();
+    }
+    const int newFolderId = menu.Append(wxID_ANY, _("New Folder"))->GetId();
+    menu.Enable(newFolderId, m_callbacks.selectNewFolderName && m_currentPath.IsOk() && m_currentPath.DirExists());
+    menu.AppendSeparator();
+
+    if (path.IsOk()) {
+        if (m_dataViewTreeCtrl1->GetSelectedItemsCount() == 1 && CanRenameItem(row)) {
+            const wxString label = _("Rename") + wxS("\t") +
+                                   m_keyboardBindings.GetShortcutText(KeyboardOperation::RenameFile);
+            renameId = menu.Append(wxID_ANY, label)->GetId();
+            renameName = m_dataViewTreeCtrl1->GetItemText(row);
         }
         if (!deletePaths.empty() && m_callbacks.onConfirmMoveToTrash) {
             const wxString trashName = GetTrashName();
@@ -837,13 +843,14 @@ void FileBrowserTreePanel::ShowBrowserContextMenu(const wxDataViewItem& row, con
                                    m_keyboardBindings.GetShortcutText(KeyboardOperation::PermanentlyDelete);
             permanentDeleteId = menu.Append(wxID_ANY, label)->GetId();
         }
-        menu.AppendSeparator();
+        if (!deletePaths.empty()) {
+            copyId = menu.Append(wxID_ANY, wxGetStockLabel(wxID_COPY, stockLabelFlags))->GetId();
+            cutId = menu.Append(wxID_ANY, wxGetStockLabel(wxID_CUT, stockLabelFlags))->GetId();
+        }
     }
     const int pasteId = menu.Append(wxID_ANY, wxGetStockLabel(wxID_PASTE, stockLabelFlags))->GetId();
     const wxFileName destination = PasteDestination(path);
     menu.Enable(pasteId, destination.IsOk() && destination.DirExists() && FileManagerClipboard::HasFiles());
-    const int newFolderId = menu.Append(wxID_ANY, _("New Folder"))->GetId();
-    menu.Enable(newFolderId, m_callbacks.selectNewFolderName && m_currentPath.IsOk() && m_currentPath.DirExists());
     menu.AppendSeparator();
 
     const int homeId = menu.Append(wxID_ANY, _("Home"))->GetId();
