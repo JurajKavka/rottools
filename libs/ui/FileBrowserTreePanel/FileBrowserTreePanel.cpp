@@ -29,6 +29,10 @@ bool UsesMacFileBrowserShortcuts() {
     return wxPlatformInfo::Get().GetPortId() == wxPORT_OSX;
 }
 
+bool IsDirectoryAlias(const wxString& name) {
+    return name == "." || name == "..";
+}
+
 enum TreeIconIndex {
     kFolderIconIndex,
     kMarkdownFileIconIndex,
@@ -155,6 +159,7 @@ void FileBrowserTreePanel::UpdateTree(const std::vector<FileEntry>& entries) {
 
     wxDataViewItem root;
 
+    m_dataViewTreeCtrl1->AppendItem(root, ".", kFolderIconIndex);
     m_dataViewTreeCtrl1->AppendItem(root, "..", kFolderIconIndex);
 
     for (const auto& entry : sortedData) {
@@ -361,6 +366,11 @@ wxFileName FileBrowserTreePanel::ResolveItemPath(const wxDataViewItem& item) con
     }
 
     const wxString itemText = m_dataViewTreeCtrl1->GetItemText(item);
+    if (itemText == ".") {
+        wxFileName currentDirectory = m_currentPath;
+        currentDirectory.MakeAbsolute();
+        return currentDirectory;
+    }
     if (itemText == "..") {
         wxFileName parentPath = m_currentPath;
         if (parentPath.GetDirCount() > 0) {
@@ -576,7 +586,7 @@ void FileBrowserTreePanel::CreateFolder() {
 
 bool FileBrowserTreePanel::CanRenameItem(const wxDataViewItem& item) const {
     return item.IsOk() && IsSameFilePath(m_listedDirectory, m_currentPath) &&
-           m_dataViewTreeCtrl1->GetItemText(item) != "..";
+           !IsDirectoryAlias(m_dataViewTreeCtrl1->GetItemText(item));
 }
 
 bool FileBrowserTreePanel::IsEditingName() const {
@@ -692,7 +702,7 @@ std::vector<FileBrowserTreePanel::DeletePrompt> FileBrowserTreePanel::GetSelecte
     std::vector<DeletePrompt> paths;
     paths.reserve(selections.size());
     for (const wxDataViewItem& item : selections) {
-        if (m_dataViewTreeCtrl1->GetItemText(item) == "..") {
+        if (IsDirectoryAlias(m_dataViewTreeCtrl1->GetItemText(item))) {
             continue;
         }
 
@@ -758,7 +768,8 @@ void FileBrowserTreePanel::PermanentlyDelete(const std::vector<DeletePrompt>& pa
 void FileBrowserTreePanel::HandleItemContextMenu(wxDataViewEvent& event) {
     const wxDataViewItem item = event.GetItem();
     const wxFileName path = ResolveItemPath(item);
-    if (path.IsOk() && (m_dataViewTreeCtrl1->GetItemText(item) == ".." || !m_dataViewTreeCtrl1->IsSelected(item))) {
+    if (path.IsOk() &&
+        (IsDirectoryAlias(m_dataViewTreeCtrl1->GetItemText(item)) || !m_dataViewTreeCtrl1->IsSelected(item))) {
         m_dataViewTreeCtrl1->UnselectAll();
         m_dataViewTreeCtrl1->Select(item);
     }
