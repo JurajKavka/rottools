@@ -29,10 +29,6 @@ bool UsesMacFileBrowserShortcuts() {
     return wxPlatformInfo::Get().GetPortId() == wxPORT_OSX;
 }
 
-bool IsDirectoryAlias(const wxString& name) {
-    return name == "." || name == "..";
-}
-
 enum TreeIconIndex {
     kFolderIconIndex,
     kMarkdownFileIconIndex,
@@ -159,7 +155,6 @@ void FileBrowserTreePanel::UpdateTree(const std::vector<FileEntry>& entries) {
 
     wxDataViewItem root;
 
-    m_dataViewTreeCtrl1->AppendItem(root, ".", kFolderIconIndex);
     m_dataViewTreeCtrl1->AppendItem(root, "..", kFolderIconIndex);
 
     for (const auto& entry : sortedData) {
@@ -366,11 +361,6 @@ wxFileName FileBrowserTreePanel::ResolveItemPath(const wxDataViewItem& item) con
     }
 
     const wxString itemText = m_dataViewTreeCtrl1->GetItemText(item);
-    if (itemText == ".") {
-        wxFileName currentDirectory = m_currentPath;
-        currentDirectory.MakeAbsolute();
-        return currentDirectory;
-    }
     if (itemText == "..") {
         wxFileName parentPath = m_currentPath;
         if (parentPath.GetDirCount() > 0) {
@@ -586,7 +576,7 @@ void FileBrowserTreePanel::CreateFolder() {
 
 bool FileBrowserTreePanel::CanRenameItem(const wxDataViewItem& item) const {
     return item.IsOk() && IsSameFilePath(m_listedDirectory, m_currentPath) &&
-           !IsDirectoryAlias(m_dataViewTreeCtrl1->GetItemText(item));
+           m_dataViewTreeCtrl1->GetItemText(item) != "..";
 }
 
 bool FileBrowserTreePanel::IsEditingName() const {
@@ -702,7 +692,7 @@ std::vector<FileBrowserTreePanel::DeletePrompt> FileBrowserTreePanel::GetSelecte
     std::vector<DeletePrompt> paths;
     paths.reserve(selections.size());
     for (const wxDataViewItem& item : selections) {
-        if (IsDirectoryAlias(m_dataViewTreeCtrl1->GetItemText(item))) {
+        if (m_dataViewTreeCtrl1->GetItemText(item) == "..") {
             continue;
         }
 
@@ -768,8 +758,7 @@ void FileBrowserTreePanel::PermanentlyDelete(const std::vector<DeletePrompt>& pa
 void FileBrowserTreePanel::HandleItemContextMenu(wxDataViewEvent& event) {
     const wxDataViewItem item = event.GetItem();
     const wxFileName path = ResolveItemPath(item);
-    if (path.IsOk() &&
-        (IsDirectoryAlias(m_dataViewTreeCtrl1->GetItemText(item)) || !m_dataViewTreeCtrl1->IsSelected(item))) {
+    if (path.IsOk() && (m_dataViewTreeCtrl1->GetItemText(item) == ".." || !m_dataViewTreeCtrl1->IsSelected(item))) {
         m_dataViewTreeCtrl1->UnselectAll();
         m_dataViewTreeCtrl1->Select(item);
     }
@@ -829,6 +818,10 @@ void FileBrowserTreePanel::ShowBrowserContextMenu(const wxDataViewItem& row, con
             copyPathId = menu.Append(wxID_ANY, _("Copy Path"))->GetId();
         }
     }
+    wxFileName currentFolder = m_currentPath;
+    const bool canCopyCurrentFolderPath = currentFolder.IsOk() && currentFolder.MakeAbsolute();
+    const int copyCurrentFolderPathId = menu.Append(wxID_ANY, _("Copy Current Folder Path"))->GetId();
+    menu.Enable(copyCurrentFolderPathId, canCopyCurrentFolderPath);
     const int newFolderId = menu.Append(wxID_ANY, _("New Folder"))->GetId();
     menu.Enable(newFolderId, m_callbacks.selectNewFolderName && m_currentPath.IsOk() && m_currentPath.DirExists());
     menu.AppendSeparator();
@@ -890,6 +883,8 @@ void FileBrowserTreePanel::ShowBrowserContextMenu(const wxDataViewItem& row, con
         OpenPath(path);
     } else if (path.IsOk() && selection == copyPathId) {
         CopyPath(path);
+    } else if (selection == copyCurrentFolderPathId) {
+        CopyPath(currentFolder);
     } else if (renameId != wxID_NONE && selection == renameId && IsSameFilePath(m_listedDirectory, directory)) {
         BeginRename(FindChildByText(renameName));
     } else if (cutId != wxID_NONE && selection == cutId) {

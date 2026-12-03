@@ -173,7 +173,7 @@ class FileBrowserTreePanel : public FileBrowserTreePanelWx {
     void UpdateTree(const std::vector<FileEntry>& entries);
     /// Finds the top-level row with the given text; invalid item if none match
     wxDataViewItem FindChildByText(const wxString& text) const;
-    /// Resolves a file-browser row, including "." and "..", to its filesystem path.
+    /// Resolves a file-browser row, including "..", to its filesystem path.
     [[nodiscard]] wxFileName ResolveItemPath(const wxDataViewItem& item) const;
     [[nodiscard]] wxFileName GetFocusedSelectionPath() const;
     void OpenPath(const wxFileName& path);
