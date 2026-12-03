@@ -167,7 +167,7 @@ class FileBrowserTreePanel : public FileBrowserTreePanelWx {
     ScrollBehavior m_scrollBehavior = ScrollBehavior::ResetToTop;
 
     Callbacks m_callbacks;
-    rottools::ui::KeyboardBindings m_keyboardBindings;
+    KeyboardBindings m_keyboardBindings;
     bool m_editingName = false;
 
     void UpdateTree(const std::vector<FileEntry>& entries);

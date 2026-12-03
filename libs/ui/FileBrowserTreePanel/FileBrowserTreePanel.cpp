@@ -91,7 +91,6 @@ FileBrowserTreePanel::FileBrowserTreePanel(wxWindow* parent, Callbacks callbacks
     m_dataViewTreeCtrl1->Bind(wxEVT_DATAVIEW_ITEM_START_EDITING, &FileBrowserTreePanel::HandleItemStartEditing, this);
     m_dataViewTreeCtrl1->Bind(wxEVT_DATAVIEW_ITEM_EDITING_DONE, &FileBrowserTreePanel::HandleItemEditingDone, this);
     m_dataViewTreeCtrl1->Bind(wxEVT_SET_FOCUS, &FileBrowserTreePanel::HandleTreeFocus, this);
-    using rottools::ui::KeyboardOperation;
     const int renameId = m_keyboardBindings.RegisterEvent(KeyboardOperation::RenameFile);
     const int trashId = m_keyboardBindings.RegisterEvent(KeyboardOperation::MoveToTrash);
     const int permanentDeleteId = m_keyboardBindings.RegisterEvent(KeyboardOperation::PermanentlyDelete);
@@ -609,9 +608,9 @@ void FileBrowserTreePanel::HandleRenameCommand(wxCommandEvent& event) {
 void FileBrowserTreePanel::HandleTreeFocus(wxFocusEvent& event) {
     // An unchanged wxOSX edit can return focus without an editing-done event.
     m_editingName = false;
-    m_keyboardBindings.SetEnabled(rottools::ui::KeyboardOperation::RenameFile, true);
-    m_keyboardBindings.SetEnabled(rottools::ui::KeyboardOperation::MoveToTrash, true);
-    m_keyboardBindings.SetEnabled(rottools::ui::KeyboardOperation::PermanentlyDelete, true);
+    m_keyboardBindings.SetEnabled(KeyboardOperation::RenameFile, true);
+    m_keyboardBindings.SetEnabled(KeyboardOperation::MoveToTrash, true);
+    m_keyboardBindings.SetEnabled(KeyboardOperation::PermanentlyDelete, true);
     event.Skip();
 }
 
@@ -621,16 +620,16 @@ void FileBrowserTreePanel::HandleItemStartEditing(wxDataViewEvent& event) {
         return;
     }
     m_editingName = UsesMacFileBrowserShortcuts();
-    m_keyboardBindings.SetEnabled(rottools::ui::KeyboardOperation::RenameFile, false);
-    m_keyboardBindings.SetEnabled(rottools::ui::KeyboardOperation::MoveToTrash, false);
-    m_keyboardBindings.SetEnabled(rottools::ui::KeyboardOperation::PermanentlyDelete, false);
+    m_keyboardBindings.SetEnabled(KeyboardOperation::RenameFile, false);
+    m_keyboardBindings.SetEnabled(KeyboardOperation::MoveToTrash, false);
+    m_keyboardBindings.SetEnabled(KeyboardOperation::PermanentlyDelete, false);
 }
 
 void FileBrowserTreePanel::HandleItemEditingDone(wxDataViewEvent& event) {
     m_editingName = false;
-    m_keyboardBindings.SetEnabled(rottools::ui::KeyboardOperation::RenameFile, true);
-    m_keyboardBindings.SetEnabled(rottools::ui::KeyboardOperation::MoveToTrash, true);
-    m_keyboardBindings.SetEnabled(rottools::ui::KeyboardOperation::PermanentlyDelete, true);
+    m_keyboardBindings.SetEnabled(KeyboardOperation::RenameFile, true);
+    m_keyboardBindings.SetEnabled(KeyboardOperation::MoveToTrash, true);
+    m_keyboardBindings.SetEnabled(KeyboardOperation::PermanentlyDelete, true);
     event.Skip();
 }
 
@@ -830,12 +829,12 @@ void FileBrowserTreePanel::ShowBrowserContextMenu(const wxDataViewItem& row, con
             if (deletePaths.size() > 1) {
                 label = wxString::Format(_("Move %zu Items to %s"), deletePaths.size(), trashName.c_str());
             }
-            label += wxS("\t") + m_keyboardBindings.GetShortcutText(rottools::ui::KeyboardOperation::MoveToTrash);
+            label += wxS("\t") + m_keyboardBindings.GetShortcutText(KeyboardOperation::MoveToTrash);
             trashId = menu.Append(wxID_ANY, label)->GetId();
         }
         if (!deletePaths.empty() && m_callbacks.onConfirmPermanentlyDelete) {
             const wxString label = _("Delete Permanently") + wxS("\t") +
-                                   m_keyboardBindings.GetShortcutText(rottools::ui::KeyboardOperation::PermanentlyDelete);
+                                   m_keyboardBindings.GetShortcutText(KeyboardOperation::PermanentlyDelete);
             permanentDeleteId = menu.Append(wxID_ANY, label)->GetId();
         }
         menu.AppendSeparator();

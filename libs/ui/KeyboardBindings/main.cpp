@@ -6,9 +6,6 @@
 #include <wx/stattext.h>
 #include <wx/textctrl.h>
 
-using rottools::ui::KeyboardBindings;
-using rottools::ui::KeyboardOperation;
-
 class KeyboardBindingsFrame : public wxFrame {
    public:
     KeyboardBindingsFrame()

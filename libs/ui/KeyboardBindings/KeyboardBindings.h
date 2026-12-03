@@ -6,7 +6,6 @@
 #include <map>
 #include <vector>
 
-namespace rottools::ui {
 
 enum class KeyboardOperation { RenameFile, MoveToTrash, PermanentlyDelete, Cut, Copy, Paste };
 
@@ -48,4 +47,3 @@ class KeyboardBindings {
     std::map<KeyboardOperation, Binding> m_bindings;
     bool m_isMac;
 };
-}  // namespace rottools::ui

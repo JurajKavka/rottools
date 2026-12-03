@@ -5,7 +5,6 @@
 
 #include <utility>
 
-namespace rottools::ui {
 KeyboardBindings::KeyboardBindings(wxWindow& window, std::vector<wxAcceleratorEntry> otherEntries)
     : m_window(window),
       m_originalTable(*window.GetAcceleratorTable()),
@@ -83,4 +82,3 @@ void KeyboardBindings::UpdateTable() {
     m_window.SetAcceleratorTable(entries.empty() ? wxAcceleratorTable{}
                                                   : wxAcceleratorTable(static_cast<int>(entries.size()), entries.data()));
 }
-}  // namespace rottools::ui
