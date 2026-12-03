@@ -49,6 +49,9 @@ void WriteLogLine(std::ostream& stream, const std::string& line);
 void printCppVersion();
 std::string trimToStdString(const wxString& str);
 
+/** Returns true when wxWidgets is using the macOS port. */
+[[nodiscard]] bool IsMacOsPlatform();
+
 /**
  * @brief Returns the last named directory component of a directory path.
  *

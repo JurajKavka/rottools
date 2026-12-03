@@ -7,6 +7,7 @@
 
 namespace {
 constexpr auto kEditorFontSetting = "/editor/font";
+constexpr auto kFileBrowserKeyboardLayoutSetting = "/fileBrowser/keyboardLayout";
 constexpr auto kBookmarksGroup = "/bookmarks";
 
 class ScopedConfigPath final {
@@ -52,6 +53,18 @@ wxFont LoadEditorFont(const wxFont& fallback) {
 void SaveEditorFont(const wxFont& font) {
     wxConfigBase* config = wxConfigBase::Get();
     if (config->Write(kEditorFontSetting, font.GetNativeFontInfoDesc())) {
+        config->Flush();
+    }
+}
+
+bool LoadMacOsStyleFileBrowserKeys() {
+    wxString layout;
+    return !wxConfigBase::Get()->Read(kFileBrowserKeyboardLayoutSetting, &layout) || layout != "windows";
+}
+
+void SaveMacOsStyleFileBrowserKeys(bool macOsStyle) {
+    wxConfigBase* config = wxConfigBase::Get();
+    if (config->Write(kFileBrowserKeyboardLayoutSetting, wxString(macOsStyle ? "native" : "windows"))) {
         config->Flush();
     }
 }

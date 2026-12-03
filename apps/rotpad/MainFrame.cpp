@@ -4,6 +4,7 @@
 #include <wx/file.h>
 #include <wx/filedlg.h>
 #include <wx/fontdlg.h>
+#include <wx/menu.h>
 #include <wx/msgdlg.h>
 #include <wx/stockitem.h>
 #include <wx/textdlg.h>
@@ -105,6 +106,7 @@ MainFrame::MainFrame(wxWindow* parent, const wxFileName& initialDirectory) : Mai
     // The browser and editor are siblings in one splitter, matching rotreader's
     // top-level layout. Start with the file types from the Open dialog.
     m_mainSplitter = new wxSplitterWindow(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxSP_3D | wxSP_LIVE_UPDATE);
+
     m_fileBrowserPanel = new FileBrowserTreePanel(
         m_mainSplitter,
         {.onFileOpened = std::bind_front(&MainFrame::HandleOpenTextFile, this),
@@ -126,6 +128,9 @@ MainFrame::MainFrame(wxWindow* parent, const wxFileName& initialDirectory) : Mai
          .onRenameError = std::bind_front(&MainFrame::HandleFileTreeBrowserRenameError, this)},
         {{_("Supported text files"), {"txt", "json", "csv", "md", "sql"}},
          {_("All files"), {FileBrowserTreePanel::kFilterAllFiles}}});
+
+    PopulateFileBrowserKeyboardLayoutMenu();
+
     Bind(wxEVT_UPDATE_UI, &FileBrowserTreePanel::HandleUpdateOpenMenuItem, m_fileBrowserPanel, wxID_OPEN);
     m_textEditorPanel = new TextEditorPanel(m_mainSplitter);
     m_textEditorPanel->SetEditorFont(rottools::LoadEditorFont(m_textEditorPanel->GetEditorFont()));
@@ -728,6 +733,36 @@ void MainFrame::HideFileBrowser() {
 void MainFrame::HandleWordWrapMenuItemClick(wxCommandEvent& event) {
     m_textEditorPanel->SetWordWrap(event.IsChecked());
     m_textEditorPanel->FocusEditor();
+}
+
+void MainFrame::PopulateFileBrowserKeyboardLayoutMenu() {
+#ifdef __WXOSX__
+    auto* layoutMenu = new wxMenu;
+    m_macFileBrowserKeys = layoutMenu->AppendRadioItem(wxID_ANY, _("macOS"));
+    m_windowsStyleFileBrowserKeys = layoutMenu->AppendRadioItem(wxID_ANY, _("Windows-style"));
+    m_settingsMenu->AppendSubMenu(layoutMenu, _("File Browser Keyboard Layout"));
+    Bind(wxEVT_MENU, &MainFrame::HandleFileBrowserKeyboardLayout, this, m_macFileBrowserKeys->GetId());
+    Bind(wxEVT_MENU, &MainFrame::HandleFileBrowserKeyboardLayout, this, m_windowsStyleFileBrowserKeys->GetId());
+    SetFileBrowserKeyboardLayout(rottools::LoadMacOsStyleFileBrowserKeys());
+#endif
+}
+
+void MainFrame::SetFileBrowserKeyboardLayout(bool macOsStyle) {
+    const auto fileBrowserlayout =
+        macOsStyle ? FileBrowserKeyboardLayout::MacOsStyle : FileBrowserKeyboardLayout::LinuxStyle;
+    m_fileBrowserPanel->SetKeyboardLayout(fileBrowserlayout);
+    (macOsStyle ? m_macFileBrowserKeys : m_windowsStyleFileBrowserKeys)->Check();
+}
+
+void MainFrame::HandleFileBrowserKeyboardLayout(wxCommandEvent& event) {
+    const bool macOsStyle = event.GetId() == m_macFileBrowserKeys->GetId();
+    rottools::SaveMacOsStyleFileBrowserKeys(macOsStyle);
+    for (auto* window : wxTopLevelWindows) {
+        if (auto* frame = dynamic_cast<MainFrame*>(window);
+            frame && frame->m_macFileBrowserKeys && !frame->IsBeingDeleted()) {
+            frame->SetFileBrowserKeyboardLayout(macOsStyle);
+        }
+    }
 }
 
 void MainFrame::HandleFontMenuItemClick(wxCommandEvent& event) {

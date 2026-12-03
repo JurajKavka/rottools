@@ -18,6 +18,7 @@ KeyboardBindings::~KeyboardBindings() {
 int KeyboardBindings::RegisterEvent(KeyboardOperation operation) {
     int id = wxID_NONE;
     switch (operation) {
+        case KeyboardOperation::OpenItem: id = m_commandIds.open; break;
         case KeyboardOperation::RenameFile: id = m_commandIds.rename; break;
         case KeyboardOperation::MoveToTrash: id = m_commandIds.trash; break;
         case KeyboardOperation::PermanentlyDelete: id = m_commandIds.permanentDelete; break;
@@ -40,6 +41,13 @@ void KeyboardBindings::SetEnabled(KeyboardOperation operation, bool enabled) {
     }
 }
 
+void KeyboardBindings::SetFileBrowserLayout(FileBrowserKeyboardLayout fileBrowserlayout) {
+    if (m_fileBrowserkeyboardLayout != fileBrowserlayout) {
+        m_fileBrowserkeyboardLayout = fileBrowserlayout;
+        UpdateTable();
+    }
+}
+
 wxString KeyboardBindings::GetShortcutText(KeyboardOperation operation) const {
     const auto it = m_bindings.find(operation);
     if (it == m_bindings.end()) {
@@ -51,8 +59,16 @@ wxString KeyboardBindings::GetShortcutText(KeyboardOperation operation) const {
 
 wxAcceleratorEntry KeyboardBindings::GetPrimaryEntry(KeyboardOperation operation, int id) const {
     switch (operation) {
+        case KeyboardOperation::OpenItem:
+            if (m_isMac && m_fileBrowserkeyboardLayout == FileBrowserKeyboardLayout::LinuxStyle) {
+                return {wxACCEL_NORMAL, WXK_RETURN, id};
+            }
+            return {};
         case KeyboardOperation::RenameFile:
-            return {wxACCEL_NORMAL, m_isMac ? WXK_RETURN : WXK_F2, id};
+            return {wxACCEL_NORMAL,
+                    m_isMac && m_fileBrowserkeyboardLayout == FileBrowserKeyboardLayout::MacOsStyle ? WXK_RETURN
+                                                                                                  : WXK_F2,
+                    id};
         case KeyboardOperation::MoveToTrash:
             return {m_isMac ? wxACCEL_CMD : wxACCEL_NORMAL, m_isMac ? WXK_BACK : WXK_DELETE, id};
         case KeyboardOperation::PermanentlyDelete:
@@ -74,9 +90,9 @@ void KeyboardBindings::UpdateTable() {
         const wxAcceleratorEntry entry = GetPrimaryEntry(operation, binding.id);
         if (entry.IsOk()) {
             entries.push_back(entry);
-        }
-        if (operation == KeyboardOperation::RenameFile && m_isMac) {
-            entries.emplace_back(wxACCEL_NORMAL, WXK_NUMPAD_ENTER, binding.id);
+            if (entry.GetFlags() == wxACCEL_NORMAL && entry.GetKeyCode() == WXK_RETURN) {
+                entries.emplace_back(wxACCEL_NORMAL, WXK_NUMPAD_ENTER, binding.id);
+            }
         }
     }
     m_window.SetAcceleratorTable(entries.empty() ? wxAcceleratorTable{}

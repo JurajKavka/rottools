@@ -26,6 +26,9 @@ inline constexpr std::size_t MaximumBookmarkCount = 10;
 /** Persist the editor font in the current application's settings store. */
 void SaveEditorFont(const wxFont& font);
 
+[[nodiscard]] bool LoadMacOsStyleFileBrowserKeys();
+void SaveMacOsStyleFileBrowserKeys(bool macOsStyle);
+
 /** Load path bookmarks from the current application's settings store. */
 [[nodiscard]] std::vector<Bookmark> LoadBookmarks();
 

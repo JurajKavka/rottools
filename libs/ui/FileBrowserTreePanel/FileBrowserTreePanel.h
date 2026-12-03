@@ -140,6 +140,7 @@ class FileBrowserTreePanel : public FileBrowserTreePanelWx {
     /** List the containing directory and select the given file when the scan completes. */
     void ShowFile(const wxFileName& fileName);
     [[nodiscard]] wxFileName GetCurrentDirectory() const;
+    void SetKeyboardLayout(FileBrowserKeyboardLayout fileBrowserlayout);
     /// Returns true if the browser handled Open or kept an inline edit active.
     [[nodiscard]] bool HandleOpenMenuCommand();
     void HandleUpdateOpenMenuItem(wxUpdateUIEvent& event);
@@ -184,6 +185,7 @@ class FileBrowserTreePanel : public FileBrowserTreePanelWx {
     void CreateFolder();
     [[nodiscard]] bool CanRenameItem(const wxDataViewItem& item) const;
     [[nodiscard]] bool IsEditingName() const;
+    void SetNameEditing(bool editing);
     void BeginRename(const wxDataViewItem& item);
     void HandleTreeFocus(wxFocusEvent& event);
     void HandleItemStartEditing(wxDataViewEvent& event);
@@ -198,6 +200,7 @@ class FileBrowserTreePanel : public FileBrowserTreePanelWx {
     void SetFileTypeSelection(int selection);
     void ApplySelectedFileType();
     void HandleItemActivated(wxDataViewEvent& event);
+    void HandleKeyboardOpen(wxCommandEvent& event);
     void HandleItemContextMenu(wxDataViewEvent& event);
     void HandleTrashCommand(wxCommandEvent& event);
     void HandlePermanentDeleteCommand(wxCommandEvent& event);

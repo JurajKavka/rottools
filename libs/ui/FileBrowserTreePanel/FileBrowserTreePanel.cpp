@@ -7,7 +7,6 @@
 #include <wx/imaglist.h>
 #include <wx/menu.h>
 #include <wx/object.h>
-#include <wx/platinfo.h>
 #include <wx/stockitem.h>
 
 #include <algorithm>
@@ -25,10 +24,6 @@
 #endif
 
 namespace {
-bool UsesMacFileBrowserShortcuts() {
-    return wxPlatformInfo::Get().GetPortId() == wxPORT_OSX;
-}
-
 enum TreeIconIndex {
     kFolderIconIndex,
     kMarkdownFileIconIndex,
@@ -91,12 +86,14 @@ FileBrowserTreePanel::FileBrowserTreePanel(wxWindow* parent, Callbacks callbacks
     m_dataViewTreeCtrl1->Bind(wxEVT_DATAVIEW_ITEM_START_EDITING, &FileBrowserTreePanel::HandleItemStartEditing, this);
     m_dataViewTreeCtrl1->Bind(wxEVT_DATAVIEW_ITEM_EDITING_DONE, &FileBrowserTreePanel::HandleItemEditingDone, this);
     m_dataViewTreeCtrl1->Bind(wxEVT_SET_FOCUS, &FileBrowserTreePanel::HandleTreeFocus, this);
+    const int openId = m_keyboardBindings.RegisterEvent(KeyboardOperation::OpenItem);
     const int renameId = m_keyboardBindings.RegisterEvent(KeyboardOperation::RenameFile);
     const int trashId = m_keyboardBindings.RegisterEvent(KeyboardOperation::MoveToTrash);
     const int permanentDeleteId = m_keyboardBindings.RegisterEvent(KeyboardOperation::PermanentlyDelete);
     m_keyboardBindings.RegisterEvent(KeyboardOperation::Cut);
     m_keyboardBindings.RegisterEvent(KeyboardOperation::Copy);
     m_keyboardBindings.RegisterEvent(KeyboardOperation::Paste);
+    m_dataViewTreeCtrl1->Bind(wxEVT_MENU, &FileBrowserTreePanel::HandleKeyboardOpen, this, openId);
     m_dataViewTreeCtrl1->Bind(wxEVT_MENU, &FileBrowserTreePanel::HandleRenameCommand, this, renameId);
     m_dataViewTreeCtrl1->Bind(wxEVT_MENU, &FileBrowserTreePanel::HandleTrashCommand, this, trashId);
     m_dataViewTreeCtrl1->Bind(wxEVT_MENU, &FileBrowserTreePanel::HandlePermanentDeleteCommand, this, permanentDeleteId);
@@ -248,6 +245,10 @@ wxFileName FileBrowserTreePanel::GetCurrentDirectory() const {
     return m_currentPath;
 }
 
+void FileBrowserTreePanel::SetKeyboardLayout(FileBrowserKeyboardLayout fileBrowserlayout) {
+    m_keyboardBindings.SetFileBrowserLayout(fileBrowserlayout);
+}
+
 void FileBrowserTreePanel::HandleDirectoryScanComplete(DirectoryScannerEvent& event) {
     if (!IsShowingDir(event.currentDirectory)) {
         return;
@@ -255,7 +256,7 @@ void FileBrowserTreePanel::HandleDirectoryScanComplete(DirectoryScannerEvent& ev
     // Replacing rows can end an inline edit while the old items are being removed.
     m_listedDirectory.Clear();
     UpdateTree(event.files);
-    m_editingName = false;
+    SetNameEditing(false);
     m_listedDirectory = wxFileName::DirName(event.currentDirectory.GetFullPath());
     if (m_callbacks.onDirectoryChanged) {
         m_callbacks.onDirectoryChanged(event.currentDirectory);
@@ -304,7 +305,7 @@ void FileBrowserTreePanel::ApplySelectedFileType() {
 
 void FileBrowserTreePanel::HandleItemActivated(wxDataViewEvent& event) {
     // wxOSX sends a column-less activation for Return before sending the key event.
-    if (UsesMacFileBrowserShortcuts() && event.GetColumn() == -1) {
+    if (IsMacOsPlatform() && event.GetColumn() == -1) {
         event.Skip();
         return;
     }
@@ -319,6 +320,16 @@ void FileBrowserTreePanel::HandleItemActivated(wxDataViewEvent& event) {
     OpenPath(path);
 }
 
+void FileBrowserTreePanel::HandleKeyboardOpen(wxCommandEvent&) {
+    if (IsEditingName() || m_dataViewTreeCtrl1->GetSelectedItemsCount() != 1) {
+        return;
+    }
+    const wxFileName path = GetFocusedSelectionPath();
+    if (path.IsOk()) {
+        OpenPath(path);
+    }
+}
+
 wxFileName FileBrowserTreePanel::GetFocusedSelectionPath() const {
     if (!ContainsFocus(m_dataViewTreeCtrl1) || !IsSameFilePath(m_listedDirectory, m_currentPath)) {
         return {};
@@ -327,7 +338,7 @@ wxFileName FileBrowserTreePanel::GetFocusedSelectionPath() const {
 }
 
 bool FileBrowserTreePanel::HandleOpenMenuCommand() {
-    if (!UsesMacFileBrowserShortcuts()) {
+    if (!IsMacOsPlatform()) {
         return false;
     }
     if (IsEditingName()) {
@@ -342,7 +353,7 @@ bool FileBrowserTreePanel::HandleOpenMenuCommand() {
 }
 
 void FileBrowserTreePanel::HandleUpdateOpenMenuItem(wxUpdateUIEvent& event) {
-    if (!UsesMacFileBrowserShortcuts()) {
+    if (!IsMacOsPlatform()) {
         event.Skip();
         return;
     }
@@ -585,11 +596,19 @@ bool FileBrowserTreePanel::IsEditingName() const {
            (m_editingName && wxWindow::FindFocus() == nullptr);
 }
 
+void FileBrowserTreePanel::SetNameEditing(bool editing) {
+    m_editingName = editing && IsMacOsPlatform();
+    m_keyboardBindings.SetEnabled(KeyboardOperation::OpenItem, !editing);
+    m_keyboardBindings.SetEnabled(KeyboardOperation::RenameFile, !editing);
+    m_keyboardBindings.SetEnabled(KeyboardOperation::MoveToTrash, !editing);
+    m_keyboardBindings.SetEnabled(KeyboardOperation::PermanentlyDelete, !editing);
+}
+
 void FileBrowserTreePanel::BeginRename(const wxDataViewItem& item) {
     if (CanRenameItem(item)) {
         m_dataViewTreeCtrl1->SetFocus();
         m_dataViewTreeCtrl1->EditItem(item, m_dataViewTreeCtrl1->GetColumn(0));
-        if (UsesMacFileBrowserShortcuts()) {
+        if (IsMacOsPlatform()) {
             m_editingName = wxWindow::FindFocus() == nullptr;
         }
     }
@@ -607,10 +626,7 @@ void FileBrowserTreePanel::HandleRenameCommand(wxCommandEvent& event) {
 
 void FileBrowserTreePanel::HandleTreeFocus(wxFocusEvent& event) {
     // An unchanged wxOSX edit can return focus without an editing-done event.
-    m_editingName = false;
-    m_keyboardBindings.SetEnabled(KeyboardOperation::RenameFile, true);
-    m_keyboardBindings.SetEnabled(KeyboardOperation::MoveToTrash, true);
-    m_keyboardBindings.SetEnabled(KeyboardOperation::PermanentlyDelete, true);
+    SetNameEditing(false);
     event.Skip();
 }
 
@@ -619,17 +635,11 @@ void FileBrowserTreePanel::HandleItemStartEditing(wxDataViewEvent& event) {
         event.Veto();
         return;
     }
-    m_editingName = UsesMacFileBrowserShortcuts();
-    m_keyboardBindings.SetEnabled(KeyboardOperation::RenameFile, false);
-    m_keyboardBindings.SetEnabled(KeyboardOperation::MoveToTrash, false);
-    m_keyboardBindings.SetEnabled(KeyboardOperation::PermanentlyDelete, false);
+    SetNameEditing(true);
 }
 
 void FileBrowserTreePanel::HandleItemEditingDone(wxDataViewEvent& event) {
-    m_editingName = false;
-    m_keyboardBindings.SetEnabled(KeyboardOperation::RenameFile, true);
-    m_keyboardBindings.SetEnabled(KeyboardOperation::MoveToTrash, true);
-    m_keyboardBindings.SetEnabled(KeyboardOperation::PermanentlyDelete, true);
+    SetNameEditing(false);
     event.Skip();
 }
 
@@ -814,7 +824,15 @@ void FileBrowserTreePanel::ShowBrowserContextMenu(const wxDataViewItem& row, con
     // commands such as wxID_COPY and disabling the item.
     if (path.IsOk()) {
         if (m_dataViewTreeCtrl1->GetSelectedItemsCount() == 1) {
-            openId = menu.Append(wxID_ANY, _("Open"))->GetId();
+            wxString openLabel = _("Open");
+            if (IsMacOsPlatform()) {
+                wxString shortcut = m_keyboardBindings.GetShortcutText(KeyboardOperation::OpenItem);
+                if (shortcut.empty()) {
+                    shortcut = wxGetStockAccelerator(wxID_OPEN).ToString();
+                }
+                openLabel += wxS("\t") + shortcut;
+            }
+            openId = menu.Append(wxID_ANY, openLabel)->GetId();
             copyPathId = menu.Append(wxID_ANY, _("Copy Path"))->GetId();
         }
     }
