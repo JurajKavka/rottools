@@ -198,6 +198,7 @@ class FileBrowserTreePanel : public FileBrowserTreePanelWx {
     void SetNameEditing(bool editing);
     void BeginRename(const wxDataViewItem& item);
     void HandleTreeFocus(wxFocusEvent& event);
+    void HandleTreeChar(wxKeyEvent& event);
     void HandleItemStartEditing(wxDataViewEvent& event);
     void HandleItemEditingDone(wxDataViewEvent& event);
     void HandleNameEdited(const wxDataViewItem& item, const wxString& newName);

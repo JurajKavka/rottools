@@ -86,6 +86,7 @@ FileBrowserTreePanel::FileBrowserTreePanel(wxWindow* parent, Callbacks callbacks
     m_dataViewTreeCtrl1->Bind(wxEVT_DATAVIEW_ITEM_START_EDITING, &FileBrowserTreePanel::HandleItemStartEditing, this);
     m_dataViewTreeCtrl1->Bind(wxEVT_DATAVIEW_ITEM_EDITING_DONE, &FileBrowserTreePanel::HandleItemEditingDone, this);
     m_dataViewTreeCtrl1->Bind(wxEVT_SET_FOCUS, &FileBrowserTreePanel::HandleTreeFocus, this);
+    m_dataViewTreeCtrl1->Bind(wxEVT_CHAR, &FileBrowserTreePanel::HandleTreeChar, this);
     const int openId = m_keyboardBindings.RegisterEvent(KeyboardOperation::OpenItem);
     const int renameId = m_keyboardBindings.RegisterEvent(KeyboardOperation::RenameFile);
     const int trashId = m_keyboardBindings.RegisterEvent(KeyboardOperation::MoveToTrash);
@@ -210,6 +211,9 @@ void FileBrowserTreePanel::ListDir(const wxFileName& fileName, ScrollBehavior sc
 void FileBrowserTreePanel::ListDirectory(const wxFileName& directory, ScrollBehavior scrollBehavior,
                                          std::optional<RequestedSelection> selection) {
     const bool sameDirectory = IsSameFilePath(m_currentPath, directory);
+    if (!sameDirectory) {
+        m_keyboardBindings.ResetTypeAhead();
+    }
     // A rescan of the pending destination must carry the explicit selection forward.
     if (selection || !sameDirectory) {
         m_requestedSelection = std::move(selection);
@@ -615,6 +619,9 @@ bool FileBrowserTreePanel::IsEditingName() const {
 }
 
 void FileBrowserTreePanel::SetNameEditing(bool editing) {
+    if (editing) {
+        m_keyboardBindings.ResetTypeAhead();
+    }
     m_editingName = editing && IsMacOsPlatform();
     m_keyboardBindings.SetEnabled(KeyboardOperation::OpenItem, !editing);
     m_keyboardBindings.SetEnabled(KeyboardOperation::RenameFile, !editing);
@@ -643,9 +650,43 @@ void FileBrowserTreePanel::HandleRenameCommand(wxCommandEvent& event) {
 }
 
 void FileBrowserTreePanel::HandleTreeFocus(wxFocusEvent& event) {
+    m_keyboardBindings.ResetTypeAhead();
     // An unchanged wxOSX edit can return focus without an editing-done event.
     SetNameEditing(false);
     event.Skip();
+}
+
+void FileBrowserTreePanel::HandleTreeChar(wxKeyEvent& event) {
+    if (IsEditingName() || !ContainsFocus(m_dataViewTreeCtrl1) || !IsSameFilePath(m_listedDirectory, m_currentPath)) {
+        event.Skip();
+        return;
+    }
+
+    const auto prefix = m_keyboardBindings.HandleTypeAheadKey(event);
+    if (!prefix) {
+        event.Skip();
+        return;
+    }
+    if (prefix->length() < 2) {
+        return;
+    }
+
+    const wxDataViewItem root;
+    const int count = m_dataViewTreeCtrl1->GetChildCount(root);
+    for (int i = 0; i < count; ++i) {
+        const wxDataViewItem item = m_dataViewTreeCtrl1->GetNthChild(root, i);
+        const wxString name = m_dataViewTreeCtrl1->GetItemText(item);
+        if (name == ".." || name.Left(prefix->length()).CmpNoCase(*prefix) != 0) {
+            continue;
+        }
+
+        wxDataViewItemArray selection;
+        selection.Add(item);
+        m_dataViewTreeCtrl1->SetSelections(selection);
+        m_dataViewTreeCtrl1->SetCurrentItem(item);
+        m_dataViewTreeCtrl1->EnsureVisible(item);
+        return;
+    }
 }
 
 void FileBrowserTreePanel::HandleItemStartEditing(wxDataViewEvent& event) {

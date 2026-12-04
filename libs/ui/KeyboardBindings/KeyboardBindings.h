@@ -3,7 +3,9 @@
 #include <wx/accel.h>
 #include <wx/window.h>
 
+#include <chrono>
 #include <map>
+#include <optional>
 #include <vector>
 
 enum class KeyboardOperation { OpenItem, RenameFile, MoveToTrash, PermanentlyDelete, Cut, Copy, Paste };
@@ -26,6 +28,11 @@ class KeyboardBindings {
     // Returns the primary shortcut for a registered operation, for menu labels.
     [[nodiscard]] wxString GetShortcutText(KeyboardOperation operation) const;
 
+    // Collects text from wxEVT_CHAR. A pause starts a new prefix.
+    // Returns nullopt if the key should go to the control's normal handler.
+    [[nodiscard]] std::optional<wxString> HandleTypeAheadKey(const wxKeyEvent& event);
+    void ResetTypeAhead();
+
    private:
     struct Binding {
         int id = wxID_NONE;
@@ -47,6 +54,8 @@ class KeyboardBindings {
     std::vector<wxAcceleratorEntry> m_otherEntries;
     CommandIds m_commandIds;
     std::map<KeyboardOperation, Binding> m_bindings;
+    wxString m_typeAheadPrefix;
+    std::chrono::steady_clock::time_point m_lastTypeAheadKey;
     bool m_isMac;
     FileBrowserKeyboardLayout m_fileBrowserkeyboardLayout = FileBrowserKeyboardLayout::MacOsStyle;
 };
