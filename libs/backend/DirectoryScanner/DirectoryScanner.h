@@ -3,6 +3,7 @@
 #include <wx/wx.h>
 
 #include <atomic>
+#include <cstdint>
 #include <string>
 #include <thread>
 #include <vector>
@@ -20,7 +21,8 @@ class DirectoryScanner {
    public:
     DirectoryScanner();
     ~DirectoryScanner();
-    void StartScan(const wxFileName& fileName, const ScanOptions& options, wxEvtHandler* eventTarget);
+    /// Returns the request ID that will be included in the completion event.
+    std::uint64_t StartScan(const wxFileName& fileName, const ScanOptions& options, wxEvtHandler* eventTarget);
     void CancelScan();
     bool IsScanning() const;
     static std::vector<FileEntry> SortEntries(const std::vector<FileEntry>& entries);
@@ -31,5 +33,7 @@ class DirectoryScanner {
     std::thread m_workerThread;
     std::atomic<bool> m_stopRequested{false};
     std::atomic<bool> m_isScanning{false};
-    void ScanThreadLogic(const wxFileName& fileName, const ScanOptions& options, wxEvtHandler* eventTarget);
+    std::uint64_t m_lastRequestId = 0;
+    void ScanThreadLogic(const wxFileName& fileName, const ScanOptions& options, wxEvtHandler* eventTarget,
+                         std::uint64_t requestId);
 };

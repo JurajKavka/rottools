@@ -39,7 +39,7 @@ constexpr auto kMarkdownFileWildcard = "Markdown files (*.md;*.markdown)|*.md;*.
 constexpr auto kOpenFileWildcard = "All files (*)|*";
 constexpr auto kApplicationTitle = "ROT Reader";
 constexpr std::size_t kMaximumSearchSeedLength = 150;
-constexpr std::size_t kMaximumReferenceBytes = 2 * 1024 * 1024;
+constexpr std::size_t kMaximumReferenceBytes = 50 * 1024 * 1024;
 constexpr int kFindDialogMarginDip = 12;
 
 TextSearchOptions GetTextSearchOptions(const wxFindDialogEvent& event) {
@@ -755,7 +755,7 @@ void MainFrame::ShowReferenceText(const wxFileName& filePath) {
     wxString text;
     switch (ReadTextFileUtf8(filePath, text, kMaximumReferenceBytes)) {
         case TextFileReadResult::TooLarge:
-            wxMessageBox(_("This file exceeds the 2 MiB quick-view limit. Use a search or chunked viewer instead."),
+            wxMessageBox(_("This file exceeds the 50 MiB quick-view limit. Use a search or chunked viewer instead."),
                          _("File Too Large"), wxOK | wxICON_INFORMATION, this);
             return;
         case TextFileReadResult::NotUtf8Text:
