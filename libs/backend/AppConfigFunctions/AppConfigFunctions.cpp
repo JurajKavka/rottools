@@ -64,7 +64,7 @@ bool LoadMacOsStyleFileBrowserKeys() {
 
 void SaveMacOsStyleFileBrowserKeys(bool macOsStyle) {
     wxConfigBase* config = wxConfigBase::Get();
-    if (config->Write(kFileBrowserKeyboardLayoutSetting, wxString(macOsStyle ? "native" : "windows"))) {
+    if (config->Write(kFileBrowserKeyboardLayoutSetting, wxString(macOsStyle ? "macOs" : "windows"))) {
         config->Flush();
     }
 }
