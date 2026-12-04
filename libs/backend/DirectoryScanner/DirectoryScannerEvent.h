@@ -19,6 +19,7 @@ class DirectoryScannerEvent : public wxEvent {
    public:
     DirectoryScannerEvent(wxEventType type, int id) : wxEvent(id, type) {}
 
+    std::uint64_t requestId = 0;
     wxString error;
     wxFileName currentDirectory;
     std::vector<FileEntry> files;
