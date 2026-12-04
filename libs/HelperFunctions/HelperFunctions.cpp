@@ -3,6 +3,7 @@
 #include <wx/artprov.h>
 #include <wx/intl.h>
 #include <wx/menu.h>
+#include <wx/platinfo.h>
 #include <wx/window.h>
 
 #include <algorithm>
@@ -33,6 +34,10 @@ void printError(const wxString& msg) {
 std::string trimToStdString(const wxString& str) {
     wxString copy = str;
     return copy.Trim(true).Trim(false).ToStdString();
+}
+
+bool IsMacOsPlatform() {
+    return wxPlatformInfo::Get().GetPortId() == wxPORT_OSX;
 }
 
 wxString GetLastDirectoryName(const wxFileName& directory) {

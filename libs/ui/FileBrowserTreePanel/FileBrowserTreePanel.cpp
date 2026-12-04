@@ -74,7 +74,8 @@ std::error_code MovePathToTrash(const wxFileName& path) {
 
 FileBrowserTreePanel::FileBrowserTreePanel(wxWindow* parent, Callbacks callbacks,
                                            std::vector<FileTypeFilter> fileTypeFilter)
-    : FileBrowserTreePanelWx(parent), m_fileTypeFilters(std::move(fileTypeFilter)), m_callbacks(std::move(callbacks)) {
+    : FileBrowserTreePanelWx(parent), m_fileTypeFilters(std::move(fileTypeFilter)), m_callbacks(std::move(callbacks)),
+      m_keyboardBindings(*m_dataViewTreeCtrl1) {
     wxObjectDataPtr<FileBrowserTreeStore> fileBrowserTreeStore(
         new FileBrowserTreeStore(std::bind_front(&FileBrowserTreePanel::HandleNameEdited, this)));
     m_dataViewTreeCtrl1->AssociateModel(fileBrowserTreeStore.get());
@@ -83,19 +84,25 @@ FileBrowserTreePanel::FileBrowserTreePanel(wxWindow* parent, Callbacks callbacks
     m_dataViewTreeCtrl1->Bind(wxEVT_DATAVIEW_ITEM_ACTIVATED, &FileBrowserTreePanel::HandleItemActivated, this);
     m_dataViewTreeCtrl1->Bind(wxEVT_DATAVIEW_ITEM_CONTEXT_MENU, &FileBrowserTreePanel::HandleItemContextMenu, this);
     m_dataViewTreeCtrl1->Bind(wxEVT_DATAVIEW_ITEM_START_EDITING, &FileBrowserTreePanel::HandleItemStartEditing, this);
-    m_dataViewTreeCtrl1->Bind(wxEVT_CHAR_HOOK, &FileBrowserTreePanel::HandleTreeKeyDown, this);
+    m_dataViewTreeCtrl1->Bind(wxEVT_DATAVIEW_ITEM_EDITING_DONE, &FileBrowserTreePanel::HandleItemEditingDone, this);
+    m_dataViewTreeCtrl1->Bind(wxEVT_SET_FOCUS, &FileBrowserTreePanel::HandleTreeFocus, this);
+    const int openId = m_keyboardBindings.RegisterEvent(KeyboardOperation::OpenItem);
+    const int renameId = m_keyboardBindings.RegisterEvent(KeyboardOperation::RenameFile);
+    const int trashId = m_keyboardBindings.RegisterEvent(KeyboardOperation::MoveToTrash);
+    const int permanentDeleteId = m_keyboardBindings.RegisterEvent(KeyboardOperation::PermanentlyDelete);
+    m_keyboardBindings.RegisterEvent(KeyboardOperation::Cut);
+    m_keyboardBindings.RegisterEvent(KeyboardOperation::Copy);
+    m_keyboardBindings.RegisterEvent(KeyboardOperation::Paste);
+    m_dataViewTreeCtrl1->Bind(wxEVT_MENU, &FileBrowserTreePanel::HandleKeyboardOpen, this, openId);
+    m_dataViewTreeCtrl1->Bind(wxEVT_MENU, &FileBrowserTreePanel::HandleRenameCommand, this, renameId);
+    m_dataViewTreeCtrl1->Bind(wxEVT_MENU, &FileBrowserTreePanel::HandleTrashCommand, this, trashId);
+    m_dataViewTreeCtrl1->Bind(wxEVT_MENU, &FileBrowserTreePanel::HandlePermanentDeleteCommand, this, permanentDeleteId);
     m_dataViewTreeCtrl1->Bind(wxEVT_MENU, &FileBrowserTreePanel::HandleCutCommand, this, wxID_CUT);
     m_dataViewTreeCtrl1->Bind(wxEVT_MENU, &FileBrowserTreePanel::HandleCopyCommand, this, wxID_COPY);
     m_dataViewTreeCtrl1->Bind(wxEVT_MENU, &FileBrowserTreePanel::HandlePasteCommand, this, wxID_PASTE);
     m_dataViewTreeCtrl1->Bind(wxEVT_UPDATE_UI, &FileBrowserTreePanel::HandleUpdateCutCommand, this, wxID_CUT);
     m_dataViewTreeCtrl1->Bind(wxEVT_UPDATE_UI, &FileBrowserTreePanel::HandleUpdateCopyCommand, this, wxID_COPY);
     m_dataViewTreeCtrl1->Bind(wxEVT_UPDATE_UI, &FileBrowserTreePanel::HandleUpdatePasteCommand, this, wxID_PASTE);
-
-    // Stock accelerators use Command on macOS and Ctrl on Windows/Linux.
-    // Keep the table on the tree so it also works in hosts without an Edit menu.
-    const wxAcceleratorEntry editingAccelerators[] = {wxGetStockAccelerator(wxID_CUT), wxGetStockAccelerator(wxID_COPY),
-                                                      wxGetStockAccelerator(wxID_PASTE)};
-    m_dataViewTreeCtrl1->SetAcceleratorTable(wxAcceleratorTable(WXSIZEOF(editingAccelerators), editingAccelerators));
 
     // Use the first supplied file type for the initial scan.
     ApplySelectedFileType();
@@ -238,6 +245,10 @@ wxFileName FileBrowserTreePanel::GetCurrentDirectory() const {
     return m_currentPath;
 }
 
+void FileBrowserTreePanel::SetKeyboardLayout(FileBrowserKeyboardLayout fileBrowserlayout) {
+    m_keyboardBindings.SetFileBrowserLayout(fileBrowserlayout);
+}
+
 void FileBrowserTreePanel::HandleDirectoryScanComplete(DirectoryScannerEvent& event) {
     if (!IsShowingDir(event.currentDirectory)) {
         return;
@@ -245,6 +256,7 @@ void FileBrowserTreePanel::HandleDirectoryScanComplete(DirectoryScannerEvent& ev
     // Replacing rows can end an inline edit while the old items are being removed.
     m_listedDirectory.Clear();
     UpdateTree(event.files);
+    SetNameEditing(false);
     m_listedDirectory = wxFileName::DirName(event.currentDirectory.GetFullPath());
     if (m_callbacks.onDirectoryChanged) {
         m_callbacks.onDirectoryChanged(event.currentDirectory);
@@ -292,12 +304,66 @@ void FileBrowserTreePanel::ApplySelectedFileType() {
 }
 
 void FileBrowserTreePanel::HandleItemActivated(wxDataViewEvent& event) {
+    // wxOSX sends a column-less activation for Return before sending the key event.
+    if (IsMacOsPlatform() && event.GetColumn() == -1) {
+        event.Skip();
+        return;
+    }
+    if (!IsSameFilePath(m_listedDirectory, m_currentPath)) {
+        return;
+    }
     const wxFileName path = ResolveItemPath(event.GetItem());
     if (!path.IsOk()) {
         return;
     }
 
     OpenPath(path);
+}
+
+void FileBrowserTreePanel::HandleKeyboardOpen(wxCommandEvent&) {
+    if (IsEditingName() || m_dataViewTreeCtrl1->GetSelectedItemsCount() != 1) {
+        return;
+    }
+    const wxFileName path = GetFocusedSelectionPath();
+    if (path.IsOk()) {
+        OpenPath(path);
+    }
+}
+
+wxFileName FileBrowserTreePanel::GetFocusedSelectionPath() const {
+    if (!ContainsFocus(m_dataViewTreeCtrl1) || !IsSameFilePath(m_listedDirectory, m_currentPath)) {
+        return {};
+    }
+    return ResolveItemPath(m_dataViewTreeCtrl1->GetSelection());
+}
+
+bool FileBrowserTreePanel::HandleOpenMenuCommand() {
+    if (!IsMacOsPlatform()) {
+        return false;
+    }
+    if (IsEditingName()) {
+        return true;
+    }
+    const wxFileName path = GetFocusedSelectionPath();
+    if (!path.IsOk()) {
+        return false;
+    }
+    OpenPath(path);
+    return true;
+}
+
+void FileBrowserTreePanel::HandleUpdateOpenMenuItem(wxUpdateUIEvent& event) {
+    if (!IsMacOsPlatform()) {
+        event.Skip();
+        return;
+    }
+    const bool isEditing = IsEditingName();
+    event.Enable(!isEditing);
+    if (!isEditing && GetFocusedSelectionPath().IsOk()) {
+        event.SetText(_("Open Selected Item") + wxS("\t") + wxGetStockAccelerator(wxID_OPEN).ToString());
+    } else {
+        event.SetText(wxGetStockLabel(wxID_OPEN, wxSTOCK_WITH_MNEMONIC | wxSTOCK_WITH_ACCELERATOR));
+    }
 }
 
 wxFileName FileBrowserTreePanel::ResolveItemPath(const wxDataViewItem& item) const {
@@ -524,17 +590,57 @@ bool FileBrowserTreePanel::CanRenameItem(const wxDataViewItem& item) const {
            m_dataViewTreeCtrl1->GetItemText(item) != "..";
 }
 
+bool FileBrowserTreePanel::IsEditingName() const {
+    // The wxOSX field editor has no associated wxWindow.
+    return m_dataViewTreeCtrl1->GetColumn(0)->GetRenderer()->GetEditorCtrl() ||
+           (m_editingName && wxWindow::FindFocus() == nullptr);
+}
+
+void FileBrowserTreePanel::SetNameEditing(bool editing) {
+    m_editingName = editing && IsMacOsPlatform();
+    m_keyboardBindings.SetEnabled(KeyboardOperation::OpenItem, !editing);
+    m_keyboardBindings.SetEnabled(KeyboardOperation::RenameFile, !editing);
+    m_keyboardBindings.SetEnabled(KeyboardOperation::MoveToTrash, !editing);
+    m_keyboardBindings.SetEnabled(KeyboardOperation::PermanentlyDelete, !editing);
+}
+
 void FileBrowserTreePanel::BeginRename(const wxDataViewItem& item) {
     if (CanRenameItem(item)) {
         m_dataViewTreeCtrl1->SetFocus();
         m_dataViewTreeCtrl1->EditItem(item, m_dataViewTreeCtrl1->GetColumn(0));
+        if (IsMacOsPlatform()) {
+            m_editingName = wxWindow::FindFocus() == nullptr;
+        }
     }
+}
+
+void FileBrowserTreePanel::HandleRenameCommand(wxCommandEvent& event) {
+    if (IsEditingName() || !ContainsFocus(m_dataViewTreeCtrl1)) {
+        event.Skip();
+        return;
+    }
+    if (m_dataViewTreeCtrl1->GetSelectedItemsCount() == 1) {
+        BeginRename(m_dataViewTreeCtrl1->GetSelection());
+    }
+}
+
+void FileBrowserTreePanel::HandleTreeFocus(wxFocusEvent& event) {
+    // An unchanged wxOSX edit can return focus without an editing-done event.
+    SetNameEditing(false);
+    event.Skip();
 }
 
 void FileBrowserTreePanel::HandleItemStartEditing(wxDataViewEvent& event) {
     if (!CanRenameItem(event.GetItem()) || m_dataViewTreeCtrl1->GetSelectedItemsCount() != 1) {
         event.Veto();
+        return;
     }
+    SetNameEditing(true);
+}
+
+void FileBrowserTreePanel::HandleItemEditingDone(wxDataViewEvent& event) {
+    SetNameEditing(false);
+    event.Skip();
 }
 
 void FileBrowserTreePanel::HandleNameEdited(const wxDataViewItem& item, const wxString& newName) {
@@ -670,37 +776,22 @@ void FileBrowserTreePanel::HandleItemContextMenu(wxDataViewEvent& event) {
     ShowBrowserContextMenu(item, path, path.IsOk() ? GetSelectedDeletePaths() : std::vector<DeletePrompt>{});
 }
 
-void FileBrowserTreePanel::HandleTreeKeyDown(wxKeyEvent& event) {
-    if (m_dataViewTreeCtrl1->GetColumn(0)->GetRenderer()->GetEditorCtrl()) {
-        event.Skip();
-        return;
-    }
+void FileBrowserTreePanel::HandleTrashCommand(wxCommandEvent& event) {
+    HandleDeleteCommand(DeleteMode::Trash, event);
+}
 
-    const int key = event.GetKeyCode();
-#ifndef __WXOSX__
-    if (key == WXK_F2 && event.GetModifiers() == wxMOD_NONE) {
-        BeginRename(m_dataViewTreeCtrl1->GetSelection());
-        return;
-    }
-#endif
-    std::optional<DeleteMode> mode;
-#ifdef __WXOSX__
-    // Finder: Command+Delete moves to Trash; Option+Command+Delete removes immediately.
-    if (key == WXK_BACK && event.CmdDown() && !event.ShiftDown() && !event.ControlDown()) {
-        mode = event.AltDown() ? DeleteMode::Permanent : DeleteMode::Trash;
-    }
-#else
-    // Windows and Linux file managers: Delete uses Trash, Shift+Delete bypasses it.
-    if (key == WXK_DELETE && !event.CmdDown() && !event.AltDown()) {
-        mode = event.ShiftDown() ? DeleteMode::Permanent : DeleteMode::Trash;
-    }
-#endif
-    const bool canConfirm = mode && ((*mode == DeleteMode::Trash && m_callbacks.onConfirmMoveToTrash) ||
-                                     (*mode == DeleteMode::Permanent && m_callbacks.onConfirmPermanentlyDelete));
-    if (canConfirm) {
+void FileBrowserTreePanel::HandlePermanentDeleteCommand(wxCommandEvent& event) {
+    HandleDeleteCommand(DeleteMode::Permanent, event);
+}
+
+void FileBrowserTreePanel::HandleDeleteCommand(DeleteMode mode, wxCommandEvent& event) {
+    const bool canConfirm = (mode == DeleteMode::Trash && m_callbacks.onConfirmMoveToTrash) ||
+                            (mode == DeleteMode::Permanent && m_callbacks.onConfirmPermanentlyDelete);
+    if (!IsEditingName() && ContainsFocus(m_dataViewTreeCtrl1) && canConfirm &&
+        IsSameFilePath(m_listedDirectory, m_currentPath)) {
         const auto paths = GetSelectedDeletePaths();
         if (!paths.empty()) {
-            if (*mode == DeleteMode::Trash) {
+            if (mode == DeleteMode::Trash) {
                 MoveToTrash(paths);
             } else {
                 PermanentlyDelete(paths);
@@ -714,7 +805,9 @@ void FileBrowserTreePanel::HandleTreeKeyDown(wxKeyEvent& event) {
 void FileBrowserTreePanel::ShowBrowserContextMenu(const wxDataViewItem& row, const wxFileName& path,
                                                  const std::vector<DeletePrompt>& deletePaths) {
     wxMenu menu;
-    const int closeId = rottools::ui::PrependCloseMenuItem(menu)->GetId();
+    wxMenuItem* closeItem = rottools::ui::PrependCloseMenuItem(menu);
+    closeItem->SetItemLabel(_("Close Browser"));
+    const int closeId = closeItem->GetId();
     menu.AppendSeparator();
 
     int openId = wxID_NONE;
@@ -731,16 +824,32 @@ void FileBrowserTreePanel::ShowBrowserContextMenu(const wxDataViewItem& row, con
     // commands such as wxID_COPY and disabling the item.
     if (path.IsOk()) {
         if (m_dataViewTreeCtrl1->GetSelectedItemsCount() == 1) {
-            openId = menu.Append(wxID_ANY, _("Open"))->GetId();
-            copyPathId = menu.Append(wxID_ANY, _("Copy Path"))->GetId();
-            if (CanRenameItem(row)) {
-                renameId = menu.Append(wxID_ANY, _("Rename"))->GetId();
-                renameName = m_dataViewTreeCtrl1->GetItemText(row);
+            wxString openLabel = _("Open");
+            if (IsMacOsPlatform()) {
+                wxString shortcut = m_keyboardBindings.GetShortcutText(KeyboardOperation::OpenItem);
+                if (shortcut.empty()) {
+                    shortcut = wxGetStockAccelerator(wxID_OPEN).ToString();
+                }
+                openLabel += wxS("\t") + shortcut;
             }
+            openId = menu.Append(wxID_ANY, openLabel)->GetId();
+            copyPathId = menu.Append(wxID_ANY, _("Copy Path"))->GetId();
         }
-        if (!deletePaths.empty()) {
-            cutId = menu.Append(wxID_ANY, wxGetStockLabel(wxID_CUT, stockLabelFlags))->GetId();
-            copyId = menu.Append(wxID_ANY, wxGetStockLabel(wxID_COPY, stockLabelFlags))->GetId();
+    }
+    wxFileName currentFolder = m_currentPath;
+    const bool canCopyCurrentFolderPath = currentFolder.IsOk() && currentFolder.MakeAbsolute();
+    const int copyCurrentFolderPathId = menu.Append(wxID_ANY, _("Copy Current Folder Path"))->GetId();
+    menu.Enable(copyCurrentFolderPathId, canCopyCurrentFolderPath);
+    const int newFolderId = menu.Append(wxID_ANY, _("New Folder"))->GetId();
+    menu.Enable(newFolderId, m_callbacks.selectNewFolderName && m_currentPath.IsOk() && m_currentPath.DirExists());
+    menu.AppendSeparator();
+
+    if (path.IsOk()) {
+        if (m_dataViewTreeCtrl1->GetSelectedItemsCount() == 1 && CanRenameItem(row)) {
+            const wxString label = _("Rename") + wxS("\t") +
+                                   m_keyboardBindings.GetShortcutText(KeyboardOperation::RenameFile);
+            renameId = menu.Append(wxID_ANY, label)->GetId();
+            renameName = m_dataViewTreeCtrl1->GetItemText(row);
         }
         if (!deletePaths.empty() && m_callbacks.onConfirmMoveToTrash) {
             const wxString trashName = GetTrashName();
@@ -748,18 +857,22 @@ void FileBrowserTreePanel::ShowBrowserContextMenu(const wxDataViewItem& row, con
             if (deletePaths.size() > 1) {
                 label = wxString::Format(_("Move %zu Items to %s"), deletePaths.size(), trashName.c_str());
             }
+            label += wxS("\t") + m_keyboardBindings.GetShortcutText(KeyboardOperation::MoveToTrash);
             trashId = menu.Append(wxID_ANY, label)->GetId();
         }
         if (!deletePaths.empty() && m_callbacks.onConfirmPermanentlyDelete) {
-            permanentDeleteId = menu.Append(wxID_ANY, _("Delete Permanently"))->GetId();
+            const wxString label = _("Delete Permanently") + wxS("\t") +
+                                   m_keyboardBindings.GetShortcutText(KeyboardOperation::PermanentlyDelete);
+            permanentDeleteId = menu.Append(wxID_ANY, label)->GetId();
         }
-        menu.AppendSeparator();
+        if (!deletePaths.empty()) {
+            copyId = menu.Append(wxID_ANY, wxGetStockLabel(wxID_COPY, stockLabelFlags))->GetId();
+            cutId = menu.Append(wxID_ANY, wxGetStockLabel(wxID_CUT, stockLabelFlags))->GetId();
+        }
     }
     const int pasteId = menu.Append(wxID_ANY, wxGetStockLabel(wxID_PASTE, stockLabelFlags))->GetId();
     const wxFileName destination = PasteDestination(path);
     menu.Enable(pasteId, destination.IsOk() && destination.DirExists() && FileManagerClipboard::HasFiles());
-    const int newFolderId = menu.Append(wxID_ANY, _("New Folder"))->GetId();
-    menu.Enable(newFolderId, m_callbacks.selectNewFolderName && m_currentPath.IsOk() && m_currentPath.DirExists());
     menu.AppendSeparator();
 
     const int homeId = menu.Append(wxID_ANY, _("Home"))->GetId();
@@ -788,6 +901,8 @@ void FileBrowserTreePanel::ShowBrowserContextMenu(const wxDataViewItem& row, con
         OpenPath(path);
     } else if (path.IsOk() && selection == copyPathId) {
         CopyPath(path);
+    } else if (selection == copyCurrentFolderPathId) {
+        CopyPath(currentFolder);
     } else if (renameId != wxID_NONE && selection == renameId && IsSameFilePath(m_listedDirectory, directory)) {
         BeginRename(FindChildByText(renameName));
     } else if (cutId != wxID_NONE && selection == cutId) {

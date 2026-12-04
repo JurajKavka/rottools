@@ -18,6 +18,8 @@ class MainFrame final : public MainFrameWx {
    private:
     wxSplitterWindow* m_mainSplitter = nullptr;
     FileBrowserTreePanel* m_fileBrowserPanel = nullptr;
+    wxMenuItem* m_macFileBrowserKeys = nullptr;
+    wxMenuItem* m_windowsStyleFileBrowserKeys = nullptr;
     TextEditorPanel* m_textEditorPanel = nullptr;
     int m_fileBrowserWidth = 100;
     wxFileName m_currentFile;
@@ -94,6 +96,9 @@ class MainFrame final : public MainFrameWx {
     [[nodiscard]] bool ConfirmOverwriteExternalChanges(const wxFileName& filePath, bool recreationConfirmed);
     void HandleWordWrapMenuItemClick(wxCommandEvent& event);
     void HandleFontMenuItemClick(wxCommandEvent& event);
+    void PopulateFileBrowserKeyboardLayoutMenu();
+    void SetFileBrowserKeyboardLayout(bool macOsStyle);
+    void HandleFileBrowserKeyboardLayout(wxCommandEvent& event);
     bool SaveTextFile(const wxFileName& filePath, bool recreationConfirmed = false);
 
    public:

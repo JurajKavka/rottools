@@ -10,6 +10,7 @@
 #include "FileBrowserTreePanelWx.h"
 #include "FileManagerClipboard.h"
 #include "HelperFunctions.h"
+#include "KeyboardBindings.h"
 
 class FileBrowserTreePanel : public FileBrowserTreePanelWx {
    public:
@@ -139,6 +140,10 @@ class FileBrowserTreePanel : public FileBrowserTreePanelWx {
     /** List the containing directory and select the given file when the scan completes. */
     void ShowFile(const wxFileName& fileName);
     [[nodiscard]] wxFileName GetCurrentDirectory() const;
+    void SetKeyboardLayout(FileBrowserKeyboardLayout fileBrowserlayout);
+    /// Returns true if the browser handled Open or kept an inline edit active.
+    [[nodiscard]] bool HandleOpenMenuCommand();
+    void HandleUpdateOpenMenuItem(wxUpdateUIEvent& event);
     void ReloadCurrentDir();
     bool IsShowingDir(const wxFileName& dir) const;
     [[nodiscard]] bool CanCut() const;
@@ -163,12 +168,15 @@ class FileBrowserTreePanel : public FileBrowserTreePanelWx {
     ScrollBehavior m_scrollBehavior = ScrollBehavior::ResetToTop;
 
     Callbacks m_callbacks;
+    KeyboardBindings m_keyboardBindings;
+    bool m_editingName = false;
 
     void UpdateTree(const std::vector<FileEntry>& entries);
     /// Finds the top-level row with the given text; invalid item if none match
     wxDataViewItem FindChildByText(const wxString& text) const;
     /// Resolves a file-browser row, including "..", to its filesystem path.
     [[nodiscard]] wxFileName ResolveItemPath(const wxDataViewItem& item) const;
+    [[nodiscard]] wxFileName GetFocusedSelectionPath() const;
     void OpenPath(const wxFileName& path);
     void CopyPath(const wxFileName& path);
     void SetClipboardPaths(const std::vector<DeletePrompt>& paths, FileManagerClipboard::Operation operation);
@@ -176,8 +184,12 @@ class FileBrowserTreePanel : public FileBrowserTreePanelWx {
     [[nodiscard]] wxFileName PasteDestination(const wxFileName& path) const;
     void CreateFolder();
     [[nodiscard]] bool CanRenameItem(const wxDataViewItem& item) const;
+    [[nodiscard]] bool IsEditingName() const;
+    void SetNameEditing(bool editing);
     void BeginRename(const wxDataViewItem& item);
+    void HandleTreeFocus(wxFocusEvent& event);
     void HandleItemStartEditing(wxDataViewEvent& event);
+    void HandleItemEditingDone(wxDataViewEvent& event);
     void HandleNameEdited(const wxDataViewItem& item, const wxString& newName);
     void HandleRename(const wxFileName& directory, const MovePrompt& source, const wxString& newName);
     [[nodiscard]] std::vector<DeletePrompt> GetSelectedDeletePaths() const;
@@ -188,8 +200,12 @@ class FileBrowserTreePanel : public FileBrowserTreePanelWx {
     void SetFileTypeSelection(int selection);
     void ApplySelectedFileType();
     void HandleItemActivated(wxDataViewEvent& event);
+    void HandleKeyboardOpen(wxCommandEvent& event);
     void HandleItemContextMenu(wxDataViewEvent& event);
-    void HandleTreeKeyDown(wxKeyEvent& event);
+    void HandleTrashCommand(wxCommandEvent& event);
+    void HandlePermanentDeleteCommand(wxCommandEvent& event);
+    void HandleDeleteCommand(DeleteMode mode, wxCommandEvent& event);
+    void HandleRenameCommand(wxCommandEvent& event);
     void HandleCutCommand(wxCommandEvent& event);
     void HandleCopyCommand(wxCommandEvent& event);
     void HandlePasteCommand(wxCommandEvent& event);
