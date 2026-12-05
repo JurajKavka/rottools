@@ -25,6 +25,7 @@ class MainFrame : public MainFrameWx {
     enum class SearchTarget {
         MarkdownPreview,
         MarkdownEditor,
+        FileBrowser,
     };
 
     // Store a pointer to your custom panel
@@ -64,6 +65,7 @@ class MainFrame : public MainFrameWx {
      */
     bool m_replaceEditorStatusOnPreviewReady = false;
     wxFindReplaceData m_findData{wxFR_DOWN};
+    wxFindReplaceData m_browserFindData{wxFR_DOWN};
     wxFindReplaceDialog* m_findDialog = nullptr;
     SearchTarget m_searchTarget = SearchTarget::MarkdownPreview;
     bool m_findDialogIsReplace = false;

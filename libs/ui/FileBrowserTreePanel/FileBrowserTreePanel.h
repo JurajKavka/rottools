@@ -147,6 +147,10 @@ class FileBrowserTreePanel : public FileBrowserTreePanelWx {
     void HandleUpdateOpenMenuItem(wxUpdateUIEvent& event);
     void ReloadCurrentDir();
     bool IsShowingDir(const wxFileName& dir) const;
+    [[nodiscard]] bool HasFindFocus() const;
+    /// Selects the next matching name in the current listing.
+    [[nodiscard]] bool FindName(const wxString& text, const TextSearchOptions& options = {});
+    void FocusTree();
     [[nodiscard]] bool CanCut() const;
     [[nodiscard]] bool CanCopy() const;
     [[nodiscard]] bool CanPaste() const;
@@ -184,6 +188,7 @@ class FileBrowserTreePanel : public FileBrowserTreePanelWx {
     void UpdateTree(const std::vector<FileEntry>& entries);
     /// Finds the top-level row with the given text; invalid item if none match
     wxDataViewItem FindChildByText(const wxString& text) const;
+    void SelectSearchMatch(const wxDataViewItem& item);
     /// Resolves a file-browser row, including "..", to its filesystem path.
     [[nodiscard]] wxFileName ResolveItemPath(const wxDataViewItem& item) const;
     [[nodiscard]] wxFileName GetFocusedSelectionPath() const;

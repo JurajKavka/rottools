@@ -28,8 +28,10 @@ class MainFrame final : public MainFrameWx {
     std::unique_ptr<FsWatcher> m_documentWatcher;
     wxFileName m_watchedDirectory;
     wxFindReplaceData m_findData{wxFR_DOWN};
+    wxFindReplaceData m_browserFindData{wxFR_DOWN};
     wxFindReplaceDialog* m_findDialog = nullptr;
     bool m_findDialogIsReplace = false;
+    bool m_findInFileBrowser = false;
 
     void HandleNewFileMenuItemClick(wxCommandEvent& event);
     void HandleNewWindowMenuItemClick(wxCommandEvent& event);

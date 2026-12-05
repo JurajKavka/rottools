@@ -31,12 +31,6 @@ constexpr auto kTextFileWildcard =
     "Supported text files (*.txt;*.json;*.csv;*.md;*.sql)|*.txt;*.json;*.csv;*.md;*.sql|All files (*.*)|*.*";
 constexpr auto kApplicationTitle = "ROT Pad";
 
-TextSearchOptions GetTextSearchOptions(const wxFindDialogEvent& event) {
-    return {.backwards = (event.GetFlags() & wxFR_DOWN) == 0,
-            .matchCase = (event.GetFlags() & wxFR_MATCHCASE) != 0,
-            .wholeWord = (event.GetFlags() & wxFR_WHOLEWORD) != 0};
-}
-
 bool ReadDocument(const wxFileName& filePath, wxString& text) {
     return ReadTextFileUtf8(filePath, text, std::numeric_limits<std::size_t>::max()) == TextFileReadResult::Ok;
 }
@@ -314,8 +308,14 @@ void MainFrame::HandleReplaceMenuItemClick(wxCommandEvent&) {
 }
 
 void MainFrame::ShowFindDialog(bool replace) {
+    const bool browserHasFocus = m_fileBrowserPanel && m_fileBrowserPanel->HasFindFocus();
+    if (replace && browserHasFocus) {
+        return;
+    }
+    const bool browserDialogHasFocus = m_findInFileBrowser && ContainsFocus(m_findDialog);
+    const bool findInFileBrowser = !replace && (browserHasFocus || browserDialogHasFocus);
     if (m_findDialog != nullptr) {
-        if (replace == m_findDialogIsReplace) {
+        if (replace == m_findDialogIsReplace && findInFileBrowser == m_findInFileBrowser) {
             m_findDialog->Raise();
             m_findDialog->SetFocus();
             return;
@@ -323,36 +323,45 @@ void MainFrame::ShowFindDialog(bool replace) {
         m_findDialog->Destroy();
         m_findDialog = nullptr;
     }
-    const wxString selection = m_textEditorPanel->GetSelectedText();
-    if (!selection.IsEmpty() && selection.length() <= 150 && selection.Find('\n') == wxNOT_FOUND &&
-        selection.Find('\r') == wxNOT_FOUND) {
-        m_findData.SetFindString(selection);
+    if (!findInFileBrowser) {
+        const wxString selection = m_textEditorPanel->GetSelectedText();
+        if (!selection.IsEmpty() && selection.length() <= 150 && selection.Find('\n') == wxNOT_FOUND &&
+            selection.Find('\r') == wxNOT_FOUND) {
+            m_findData.SetFindString(selection);
+        }
     }
     m_findDialogIsReplace = replace;
-    m_findDialog = new wxFindReplaceDialog(this, &m_findData, replace ? _("Replace") : _("Find"),
+    m_findInFileBrowser = findInFileBrowser;
+    const wxString title = findInFileBrowser ? _("Find in File Browser") : replace ? _("Replace") : _("Find");
+    m_findDialog = new wxFindReplaceDialog(this, findInFileBrowser ? &m_browserFindData : &m_findData, title,
                                            replace ? wxFR_REPLACEDIALOG : 0);
     m_findDialog->Show();
 }
 
 void MainFrame::HandleFindDialogFind(wxFindDialogEvent& event) {
-    if (event.GetDialog() == m_findDialog &&
-        !m_textEditorPanel->FindText(event.GetFindString(), GetTextSearchOptions(event))) {
-        wxBell();
+    if (event.GetDialog() != m_findDialog) {
+        return;
+    }
+
+    const TextSearchOptions options = GetTextSearchOptions(event);
+    if (m_findInFileBrowser) {
+        (void)m_fileBrowserPanel->FindName(event.GetFindString(), options);
+    } else {
+        (void)m_textEditorPanel->FindText(event.GetFindString(), options);
     }
 }
 
 void MainFrame::HandleFindDialogReplace(wxFindDialogEvent& event) {
-    if (event.GetDialog() == m_findDialog &&
-        !m_textEditorPanel->ReplaceText(event.GetFindString(), event.GetReplaceString(), GetTextSearchOptions(event))) {
-        wxBell();
+    if (event.GetDialog() == m_findDialog && !m_findInFileBrowser) {
+        (void)m_textEditorPanel->ReplaceText(event.GetFindString(), event.GetReplaceString(),
+                                             GetTextSearchOptions(event));
     }
 }
 
 void MainFrame::HandleFindDialogReplaceAll(wxFindDialogEvent& event) {
-    if (event.GetDialog() == m_findDialog &&
-        m_textEditorPanel->ReplaceAllText(event.GetFindString(), event.GetReplaceString(),
-                                          GetTextSearchOptions(event)) == 0) {
-        wxBell();
+    if (event.GetDialog() == m_findDialog && !m_findInFileBrowser) {
+        (void)m_textEditorPanel->ReplaceAllText(event.GetFindString(), event.GetReplaceString(),
+                                                GetTextSearchOptions(event));
     }
 }
 
@@ -360,12 +369,21 @@ void MainFrame::HandleFindDialogClose(wxFindDialogEvent& event) {
     if (event.GetDialog() == m_findDialog) {
         m_findDialog->Destroy();
         m_findDialog = nullptr;
-        m_textEditorPanel->FocusEditor();
+        if (m_findInFileBrowser) {
+            m_fileBrowserPanel->FocusTree();
+        } else {
+            m_textEditorPanel->FocusEditor();
+        }
     }
 }
 
 void MainFrame::HandleUpdateEditorMenuItem(wxUpdateUIEvent& event) {
-    event.Enable(ContainsFocus(m_textEditorPanel) || m_findDialog != nullptr);
+    if (m_fileBrowserPanel && m_fileBrowserPanel->HasFindFocus()) {
+        event.Enable(event.GetId() == wxID_FIND);
+        return;
+    }
+    event.Enable(ContainsFocus(m_textEditorPanel) ||
+                 (m_findDialog != nullptr && (event.GetId() == wxID_FIND || !m_findInFileBrowser)));
 }
 
 void MainFrame::HandleEditorTextChanged(wxCommandEvent& event) {
@@ -717,6 +735,10 @@ void MainFrame::HandleMenuHighlight(wxMenuEvent& event) {
 #endif
 
 void MainFrame::HideFileBrowser() {
+    if (m_findDialog && m_findInFileBrowser) {
+        m_findDialog->Destroy();
+        m_findDialog = nullptr;
+    }
     m_viewMenu->Check(wxID_TOGGLE_FILE_BROWSER_MENU_ITEM, false);
     if (m_mainSplitter->IsSplit()) {
         // Restore the user's last sash position rather than resetting the

@@ -139,30 +139,18 @@ std::optional<std::pair<long, long>> TextEditorPanel::FindMatch(const wxString& 
     // wxGTK 3.2 has no SearchText API, and Windows only implements it for
     // RichEdit controls. Retain the existing native plain-text control.
     const wxString contents = m_textEditor->GetValue();
-    const long length = static_cast<long>(contents.length());
-    const long needleLength = static_cast<long>(text.length());
-    const long offset = static_cast<long>(m_textEditor->GetRange(0, start).length());
-    const auto isWordCharacter = [](wxUniChar character) { return character == '_' || wxIsalnum(character); };
-    for (long position = options.backwards ? std::min(offset - needleLength, length - needleLength) : offset;
-         position >= 0 && position + needleLength <= length; position += options.backwards ? -1 : 1) {
-        if (!contents.Mid(position, needleLength).IsSameAs(text, options.matchCase)) {
-            continue;
-        }
-        if (options.wholeWord &&
-            ((position > 0 && isWordCharacter(contents[position - 1])) ||
-             (position + needleLength < length && isWordCharacter(contents[position + needleLength])))) {
-            continue;
-        }
+    const std::size_t offset = start > 0 ? m_textEditor->GetRange(0, start).length() : 0;
+    if (const auto match = FindTextMatch(contents, text, options, offset)) {
 #ifdef __WXMSW__
         // The plain Windows EDIT control counts UTF-16 units and CRLF pairs;
         // GetValue/GetRange normalize those pairs to LF in wxString.
-        const auto nativePosition = [&contents](long index) {
+        const auto nativePosition = [&contents](std::size_t index) {
             const wxString prefix = contents.Left(index);
             return static_cast<long>(prefix.ToStdWstring().length() + prefix.Freq('\n'));
         };
-        return std::pair{nativePosition(position), nativePosition(position + needleLength)};
+        return std::pair{nativePosition(match->first), nativePosition(match->second)};
 #else
-        return std::pair{position, position + needleLength};
+        return std::pair{static_cast<long>(match->first), static_cast<long>(match->second)};
 #endif
     }
 #endif

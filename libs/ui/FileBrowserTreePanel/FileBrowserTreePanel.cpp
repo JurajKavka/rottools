@@ -146,6 +146,62 @@ wxDataViewItem FileBrowserTreePanel::FindChildByText(const wxString& text) const
     return wxDataViewItem();
 }
 
+bool FileBrowserTreePanel::HasFindFocus() const {
+    return ContainsFocus(m_dataViewTreeCtrl1) && !IsEditingName();
+}
+
+bool FileBrowserTreePanel::FindName(const wxString& text, const TextSearchOptions& options) {
+    if (text.empty() || !IsShownOnScreen() || IsEditingName() || !IsSameFilePath(m_listedDirectory, m_currentPath)) {
+        return false;
+    }
+
+    const wxDataViewItem root;
+    const int count = m_dataViewTreeCtrl1->GetChildCount(root);
+    const int step = options.backwards ? -1 : 1;
+    const int first = options.backwards ? count - 1 : 0;
+    int index = first;
+    const wxDataViewItem selected = m_dataViewTreeCtrl1->GetSelection();
+    if (selected.IsOk()) {
+        for (int i = 0; i < count; ++i) {
+            if (m_dataViewTreeCtrl1->GetNthChild(root, i) == selected) {
+                index = i + step;
+                break;
+            }
+        }
+    }
+
+    const TextSearchOptions matchOptions{.matchCase = options.matchCase, .wholeWord = options.wholeWord};
+    for (int visited = 0; visited < count; ++visited, index += step) {
+        if (index < 0 || index >= count) {
+            if (!options.wrap) {
+                break;
+            }
+            index = first;
+        }
+        const wxDataViewItem item = m_dataViewTreeCtrl1->GetNthChild(root, index);
+        const wxString name = m_dataViewTreeCtrl1->GetItemText(item);
+        if (name != ".." && FindTextMatch(name, text, matchOptions).has_value()) {
+            SelectSearchMatch(item);
+            return true;
+        }
+    }
+    return false;
+}
+
+void FileBrowserTreePanel::FocusTree() {
+    if (IsShownOnScreen()) {
+        m_dataViewTreeCtrl1->SetFocus();
+    }
+}
+
+void FileBrowserTreePanel::SelectSearchMatch(const wxDataViewItem& item) {
+    wxDataViewItemArray selection;
+    selection.Add(item);
+    m_dataViewTreeCtrl1->SetSelections(selection);
+    m_dataViewTreeCtrl1->SetCurrentItem(item);
+    m_dataViewTreeCtrl1->EnsureVisible(item);
+}
+
 void FileBrowserTreePanel::UpdateTree(const std::vector<FileEntry>& entries) {
     auto sortedData = DirectoryScanner::SortEntries(entries);
 
@@ -657,7 +713,7 @@ void FileBrowserTreePanel::HandleTreeFocus(wxFocusEvent& event) {
 }
 
 void FileBrowserTreePanel::HandleTreeChar(wxKeyEvent& event) {
-    if (IsEditingName() || !ContainsFocus(m_dataViewTreeCtrl1) || !IsSameFilePath(m_listedDirectory, m_currentPath)) {
+    if (!HasFindFocus() || !IsSameFilePath(m_listedDirectory, m_currentPath)) {
         event.Skip();
         return;
     }
@@ -680,11 +736,7 @@ void FileBrowserTreePanel::HandleTreeChar(wxKeyEvent& event) {
             continue;
         }
 
-        wxDataViewItemArray selection;
-        selection.Add(item);
-        m_dataViewTreeCtrl1->SetSelections(selection);
-        m_dataViewTreeCtrl1->SetCurrentItem(item);
-        m_dataViewTreeCtrl1->EnsureVisible(item);
+        SelectSearchMatch(item);
         return;
     }
 }

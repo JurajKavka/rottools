@@ -1,10 +1,12 @@
 #include "HelperFunctions.h"
 
 #include <wx/artprov.h>
+#include <wx/fdrepdlg.h>
 #include <wx/intl.h>
 #include <wx/menu.h>
 #include <wx/platinfo.h>
 #include <wx/window.h>
+#include <wx/wxcrt.h>
 
 #include <algorithm>
 #include <array>
@@ -167,6 +169,62 @@ bool IsWindowOrDescendant(const wxWindow* window, wxWindow* candidate) {
 
 bool ContainsFocus(const wxWindow* window) {
     return IsWindowOrDescendant(window, wxWindow::FindFocus());
+}
+
+TextSearchOptions GetTextSearchOptions(const wxFindDialogEvent& event) {
+    const int flags = event.GetFlags();
+    return {
+        .backwards = (flags & wxFR_DOWN) == 0,
+        .matchCase = (flags & wxFR_MATCHCASE) != 0,
+        .wholeWord = (flags & wxFR_WHOLEWORD) != 0,
+        .wrap = true,
+    };
+}
+
+std::optional<std::pair<std::size_t, std::size_t>> FindTextMatch(const wxString& contents, const wxString& text,
+                                                                 const TextSearchOptions& options, std::size_t start) {
+    const std::size_t length = contents.length();
+    const std::size_t needleLength = text.length();
+    if (text.IsEmpty() || needleLength > length) {
+        return std::nullopt;
+    }
+
+    const std::size_t offset = std::min(start, length);
+    if (options.backwards && offset < needleLength) {
+        return std::nullopt;
+    }
+
+    const auto isWordCharacter = [](wxUniChar character) { return character == '_' || wxIsalnum(character); };
+    const auto matchesAt = [&](std::size_t position) {
+        if (!contents.Mid(position, needleLength).IsSameAs(text, options.matchCase)) {
+            return false;
+        }
+        if (options.wholeWord &&
+            ((position > 0 && isWordCharacter(contents[position - 1])) ||
+             (position + needleLength < length && isWordCharacter(contents[position + needleLength])))) {
+            return false;
+        }
+        return true;
+    };
+
+    if (options.backwards) {
+        for (std::size_t position = offset - needleLength;; --position) {
+            if (matchesAt(position)) {
+                return std::pair{position, position + needleLength};
+            }
+            if (position == 0) {
+                break;
+            }
+        }
+        return std::nullopt;
+    }
+
+    for (std::size_t position = offset; position + needleLength <= length; ++position) {
+        if (matchesAt(position)) {
+            return std::pair{position, position + needleLength};
+        }
+    }
+    return std::nullopt;
 }
 
 namespace rottools::ui {
