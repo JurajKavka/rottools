@@ -153,7 +153,7 @@ MainFrame::MainFrame(wxWindow* parent, const wxFileName& initialDirectory) : Mai
          .onConfirmOverwrite = std::bind_front(&MainFrame::HandleFileTreeBrowserConfirmOverwrite, this),
          .onPathCopied = std::bind_front(&MainFrame::HandleFileTreeBrowserDestinationUpdated, this),
          .onRenameError = std::bind_front(&MainFrame::HandleFileTreeBrowserRenameError, this)},
-        {{_("Markdown"), {"md", "markdown"}}, {_("All files"), {FileBrowserTreePanel::kFilterAllFiles}}});
+        {{_("All files"), {FileBrowserTreePanel::kFilterAllFiles}}, {_("Markdown"), {"md", "markdown"}}});
     PopulateFileBrowserKeyboardLayoutMenu();
     PopulateDefaultFileBrowserDirectoryMenu();
     Bind(wxEVT_UPDATE_UI, &FileBrowserTreePanel::HandleUpdateOpenMenuItem, m_fileBrowserPanel, wxID_OPEN);
