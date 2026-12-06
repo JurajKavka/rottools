@@ -8,6 +8,7 @@
 #include <wx/menu.h>
 #include <wx/object.h>
 #include <wx/stockitem.h>
+#include <wx/utils.h>
 
 #include <algorithm>
 #include <cstddef>
@@ -964,6 +965,7 @@ void FileBrowserTreePanel::ShowBrowserContextMenu(const wxDataViewItem& row, con
     menu.AppendSeparator();
 
     int openId = wxID_NONE;
+    int openWithDefaultId = wxID_NONE;
     int copyPathId = wxID_NONE;
     int renameId = wxID_NONE;
     int cutId = wxID_NONE;
@@ -986,6 +988,9 @@ void FileBrowserTreePanel::ShowBrowserContextMenu(const wxDataViewItem& row, con
                 openLabel += wxS("\t") + shortcut;
             }
             openId = menu.Append(wxID_ANY, openLabel)->GetId();
+            if (path.FileExists()) {
+                openWithDefaultId = menu.Append(wxID_ANY, _("Open with Default App"))->GetId();
+            }
             copyPathId = menu.Append(wxID_ANY, _("Copy Path"))->GetId();
         }
     }
@@ -1053,6 +1058,8 @@ void FileBrowserTreePanel::ShowBrowserContextMenu(const wxDataViewItem& row, con
     } else if (path.IsOk() && selection == openId && IsSameFilePath(m_listedDirectory, directory) &&
                IsSameFilePath(m_currentPath, directory)) {
         OpenPath(path);
+    } else if (path.IsOk() && openWithDefaultId != wxID_NONE && selection == openWithDefaultId && path.FileExists()) {
+        wxLaunchDefaultApplication(path.GetFullPath());
     } else if (path.IsOk() && selection == copyPathId) {
         CopyPath(path);
     } else if (selection == copyCurrentFolderPathId) {
