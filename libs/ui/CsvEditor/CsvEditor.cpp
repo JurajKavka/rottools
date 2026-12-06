@@ -417,8 +417,13 @@ class CsvEditor::DeleteRowsCommand final : public EditCommand {
 
 class CsvEditor::InsertColsCommand final : public EditCommand {
    public:
-    InsertColsCommand(std::size_t colPos, std::size_t count, std::size_t oldRowCount, std::size_t newRowCount)
-        : m_colPos(colPos), m_count(count), m_oldRowCount(oldRowCount), m_newRowCount(newRowCount) {}
+    InsertColsCommand(std::size_t colPos, std::size_t count, std::size_t oldRowCount, std::size_t newRowCount,
+                      std::vector<std::size_t> oldRowSizes)
+        : m_colPos(colPos),
+          m_count(count),
+          m_oldRowCount(oldRowCount),
+          m_newRowCount(newRowCount),
+          m_oldRowSizes(std::move(oldRowSizes)) {}
 
     void Apply(CsvEditor& editor) override {
         const int oldViewRows = editor.GetViewRowCount();
@@ -428,9 +433,10 @@ class CsvEditor::InsertColsCommand final : public EditCommand {
             editor.m_rows.resize(m_newRowCount);
         }
         for (auto& row : editor.m_rows) {
-            if (row.size() > m_colPos) {
-                row.insert(row.begin() + static_cast<std::ptrdiff_t>(m_colPos), m_count, std::string{});
+            if (row.size() < m_colPos) {
+                row.resize(m_colPos);
             }
+            row.insert(row.begin() + static_cast<std::ptrdiff_t>(m_colPos), m_count, std::string{});
         }
         editor.m_columnCount += m_count;
 
@@ -449,11 +455,15 @@ class CsvEditor::InsertColsCommand final : public EditCommand {
         const int oldViewRows = editor.GetViewRowCount();
         const int oldCols = static_cast<int>(editor.m_columnCount);
 
-        for (auto& row : editor.m_rows) {
+        for (std::size_t rowIdx = 0; rowIdx < editor.m_rows.size(); ++rowIdx) {
+            auto& row = editor.m_rows[rowIdx];
             if (row.size() > m_colPos) {
                 const std::size_t eraseCount = std::min(m_count, row.size() - m_colPos);
                 const auto start = row.begin() + static_cast<std::ptrdiff_t>(m_colPos);
                 row.erase(start, start + static_cast<std::ptrdiff_t>(eraseCount));
+            }
+            if (rowIdx < m_oldRowSizes.size()) {
+                row.resize(m_oldRowSizes[rowIdx]);
             }
         }
         editor.m_rows.resize(m_oldRowCount);
@@ -484,14 +494,19 @@ class CsvEditor::InsertColsCommand final : public EditCommand {
     std::size_t m_count = 0;
     std::size_t m_oldRowCount = 0;
     std::size_t m_newRowCount = 0;
+    std::vector<std::size_t> m_oldRowSizes;
 };
 
 class CsvEditor::DeleteColsCommand final : public EditCommand {
    public:
-    DeleteColsCommand(std::vector<std::size_t> cols, std::vector<std::vector<std::optional<std::string>>> savedValues)
-        : m_cols(std::move(cols)), m_savedValues(std::move(savedValues)) {}
+    DeleteColsCommand(std::vector<std::size_t> cols, std::vector<std::vector<std::optional<std::string>>> savedValues,
+                      std::size_t oldRowCount)
+        : m_cols(std::move(cols)), m_savedValues(std::move(savedValues)), m_oldRowCount(oldRowCount) {}
 
     void Apply(CsvEditor& editor) override {
+        const int oldViewRows = editor.GetViewRowCount();
+        const int oldCols = static_cast<int>(editor.m_columnCount);
+
         for (auto it = m_cols.rbegin(); it != m_cols.rend(); ++it) {
             const std::size_t col = *it;
             for (auto& row : editor.m_rows) {
@@ -502,12 +517,42 @@ class CsvEditor::DeleteColsCommand final : public EditCommand {
             if (editor.m_columnCount > 0) {
                 --editor.m_columnCount;
             }
-            editor.m_grid->ProcessTableMessage(
-                wxGridTableMessage(editor.m_table, wxGRIDTABLE_NOTIFY_COLS_DELETED, static_cast<int>(col), 1));
+            if (editor.m_columnCount > 0) {
+                editor.m_grid->ProcessTableMessage(
+                    wxGridTableMessage(editor.m_table, wxGRIDTABLE_NOTIFY_COLS_DELETED, static_cast<int>(col), 1));
+            }
+        }
+
+        if (editor.m_columnCount == 0) {
+            editor.m_rows.clear();
+            const int currentCols = editor.m_grid->GetNumberCols();
+            editor.SyncGridDimensions(oldViewRows, currentCols, 0, 0);
+            (void)oldCols;
         }
     }
 
     void Revert(CsvEditor& editor) override {
+        if (editor.m_columnCount == 0 && editor.m_rows.empty() && m_oldRowCount > 0) {
+            const int oldViewRows = editor.GetViewRowCount();
+            const int oldCols = static_cast<int>(editor.m_columnCount);
+            editor.m_rows.resize(m_oldRowCount);
+            for (std::size_t colIdx = 0; colIdx < m_cols.size(); ++colIdx) {
+                const std::size_t col = m_cols[colIdx];
+                for (std::size_t rowIdx = 0; rowIdx < editor.m_rows.size() && rowIdx < m_savedValues.size(); ++rowIdx) {
+                    if (colIdx < m_savedValues[rowIdx].size() && m_savedValues[rowIdx][colIdx].has_value()) {
+                        auto& row = editor.m_rows[rowIdx];
+                        const std::size_t insertPos = std::min(col, row.size());
+                        row.insert(row.begin() + static_cast<std::ptrdiff_t>(insertPos),
+                                   *m_savedValues[rowIdx][colIdx]);
+                    }
+                }
+                ++editor.m_columnCount;
+            }
+            editor.SyncGridDimensions(oldViewRows, oldCols, editor.GetViewRowCount(),
+                                      static_cast<int>(editor.m_columnCount));
+            return;
+        }
+
         for (std::size_t colIdx = 0; colIdx < m_cols.size(); ++colIdx) {
             const std::size_t col = m_cols[colIdx];
             for (std::size_t rowIdx = 0; rowIdx < editor.m_rows.size() && rowIdx < m_savedValues.size(); ++rowIdx) {
@@ -538,33 +583,30 @@ class CsvEditor::DeleteColsCommand final : public EditCommand {
    private:
     std::vector<std::size_t> m_cols;
     std::vector<std::vector<std::optional<std::string>>> m_savedValues;
+    std::size_t m_oldRowCount = 0;
 };
 
 class CsvEditor::ReplaceAllDataCommand final : public EditCommand {
    public:
-    ReplaceAllDataCommand(std::vector<std::vector<std::string>> oldRows, std::size_t oldColCount,
-                          std::vector<std::vector<std::string>> newRows, std::size_t newColCount)
-        : m_oldRows(std::move(oldRows)),
-          m_oldColCount(oldColCount),
-          m_newRows(std::move(newRows)),
-          m_newColCount(newColCount) {}
+    ReplaceAllDataCommand(std::vector<std::vector<std::string>> targetRows, std::size_t targetColCount,
+                          bool coalescable = false)
+        : m_snapshotRows(std::move(targetRows)), m_snapshotColCount(targetColCount), m_coalescable(coalescable) {}
 
     void Apply(CsvEditor& editor) override {
-        const int oldViewRows = editor.GetViewRowCount();
-        const int oldCols = static_cast<int>(editor.m_columnCount);
-        editor.m_rows = m_newRows;
-        editor.m_columnCount = m_newColCount;
-        editor.SyncGridDimensions(oldViewRows, oldCols, editor.GetViewRowCount(),
-                                  static_cast<int>(editor.m_columnCount));
+        SwapState(editor);
     }
 
     void Revert(CsvEditor& editor) override {
-        const int oldViewRows = editor.GetViewRowCount();
-        const int oldCols = static_cast<int>(editor.m_columnCount);
-        editor.m_rows = m_oldRows;
-        editor.m_columnCount = m_oldColCount;
-        editor.SyncGridDimensions(oldViewRows, oldCols, editor.GetViewRowCount(),
-                                  static_cast<int>(editor.m_columnCount));
+        SwapState(editor);
+    }
+
+    [[nodiscard]] bool IsCoalescable() const noexcept {
+        return m_coalescable;
+    }
+
+    [[nodiscard]] bool MatchesSnapshot(const std::vector<std::vector<std::string>>& rows,
+                                       std::size_t colCount) const noexcept {
+        return m_snapshotColCount == colCount && m_snapshotRows == rows;
     }
 
     bool TouchesHeaderRow() const noexcept override {
@@ -572,10 +614,18 @@ class CsvEditor::ReplaceAllDataCommand final : public EditCommand {
     }
 
    private:
-    std::vector<std::vector<std::string>> m_oldRows;
-    std::size_t m_oldColCount = 0;
-    std::vector<std::vector<std::string>> m_newRows;
-    std::size_t m_newColCount = 0;
+    void SwapState(CsvEditor& editor) {
+        const int oldViewRows = editor.GetViewRowCount();
+        const int oldCols = static_cast<int>(editor.m_columnCount);
+        std::swap(editor.m_rows, m_snapshotRows);
+        std::swap(editor.m_columnCount, m_snapshotColCount);
+        editor.SyncGridDimensions(oldViewRows, oldCols, editor.GetViewRowCount(),
+                                  static_cast<int>(editor.m_columnCount));
+    }
+
+    std::vector<std::vector<std::string>> m_snapshotRows;
+    std::size_t m_snapshotColCount = 0;
+    bool m_coalescable = false;
 };
 
 CsvEditor::CsvEditor(wxWindow* parent) : CsvEditor(parent, {}) {}
@@ -650,7 +700,29 @@ CsvEditor::CsvEditor(wxWindow* parent, Callbacks callbacks) : wxPanel(parent), m
     Layout();
 }
 
-CsvEditor::~CsvEditor() = default;
+CsvEditor::~CsvEditor() {
+    if (m_grid != nullptr) {
+        if (m_grid->IsCellEditControlShown()) {
+            m_grid->DisableCellEditControl();
+        }
+        m_grid->Unbind(wxEVT_KEY_DOWN, &CsvEditor::HandleGridKeyDown, this);
+        m_grid->Unbind(wxEVT_GRID_CELL_RIGHT_CLICK, &CsvEditor::HandleGridCellRightClick, this);
+        m_grid->Unbind(wxEVT_GRID_LABEL_RIGHT_CLICK, &CsvEditor::HandleGridLabelRightClick, this);
+        m_grid->Unbind(wxEVT_GRID_LABEL_LEFT_DCLICK, &CsvEditor::HandleGridLabelLeftDoubleClick, this);
+        m_grid->Unbind(wxEVT_GRID_SELECT_CELL, &CsvEditor::HandleGridSelectCell, this);
+        m_grid->Unbind(wxEVT_GRID_RANGE_SELECTED, &CsvEditor::HandleGridRangeSelected, this);
+        m_grid->Unbind(wxEVT_GRID_CELL_CHANGED, &CsvEditor::HandleGridCellChanged, this);
+    }
+    DestroyChildren();
+    m_firstRowAsHeaderCheckBox = nullptr;
+    m_addRowButton = nullptr;
+    m_deleteRowButton = nullptr;
+    m_addColButton = nullptr;
+    m_deleteColButton = nullptr;
+    m_summaryLabel = nullptr;
+    m_grid = nullptr;
+    m_table = nullptr;
+}
 
 bool CsvEditor::HasHeaderRow() const noexcept {
     return m_firstRowAsHeader && !m_rows.empty();
@@ -731,7 +803,7 @@ bool CsvEditor::ShowOpenDialog() {
     return selectedFile && selectedFile->IsOk() && OpenFile(*selectedFile);
 }
 
-bool CsvEditor::OpenFile(const wxFileName& filePath) {
+bool CsvEditor::OpenFile(const wxFileName& filePath, bool confirmDiscard) {
     CommitActiveCellEdit();
     wxFileName absolutePath(filePath);
     absolutePath.MakeAbsolute();
@@ -751,14 +823,16 @@ bool CsvEditor::OpenFile(const wxFileName& filePath) {
         return false;
     }
 
-    if (!ConfirmSaveBeforeDiscard()) {
-        return false;
-    }
+    if (confirmDiscard) {
+        if (!ConfirmSaveBeforeDiscard()) {
+            return false;
+        }
 
-    // Re-read after modal confirmation in case the target changed while prompted.
-    if (!ReadDocumentUtf8(absolutePath, text)) {
-        NotifyError(ErrorCode::FileReadFailed, absolutePath);
-        return false;
+        // Re-read after modal confirmation in case the target changed while prompted.
+        if (!ReadDocumentUtf8(absolutePath, text)) {
+            NotifyError(ErrorCode::FileReadFailed, absolutePath);
+            return false;
+        }
     }
 
     std::size_t errorRecord = 0;
@@ -1149,7 +1223,7 @@ void CsvEditor::DeleteSelectedColumns() {
         }
     }
 
-    ApplyCommand(std::make_unique<DeleteColsCommand>(std::move(colIndices), std::move(savedValues)));
+    ApplyCommand(std::make_unique<DeleteColsCommand>(std::move(colIndices), std::move(savedValues), m_rows.size()));
 }
 
 void CsvEditor::AutoSizeColumns() {
@@ -1770,11 +1844,28 @@ void CsvEditor::RecordInteractiveCellEdit(int viewRow, int col, const wxString& 
 
 void CsvEditor::ReplaceRowsWithCommand(std::vector<std::vector<std::string>> rows, std::size_t columnCount) {
     const bool wasEmptyCols = m_columnCount == 0;
-    auto cmd = std::make_unique<ReplaceAllDataCommand>(m_rows, m_columnCount, std::move(rows), columnCount);
+    const bool canCoalesce = m_undoIndex > 0 && m_undoIndex == m_undoStack.size() &&
+                             (!m_savePointIndex.has_value() || *m_savePointIndex != m_undoIndex);
+    const ReplaceAllDataCommand* coalescedCmd =
+        canCoalesce ? dynamic_cast<const ReplaceAllDataCommand*>(m_undoStack[m_undoIndex - 1].get()) : nullptr;
+
     {
         const wxGridUpdateLocker updates(m_grid);
-        cmd->Apply(*this);
-        PushUndoCommand(std::move(cmd));
+        if (coalescedCmd != nullptr && coalescedCmd->IsCoalescable()) {
+            const int oldViewRows = GetViewRowCount();
+            const int oldCols = static_cast<int>(m_columnCount);
+            m_rows = std::move(rows);
+            m_columnCount = columnCount;
+            SyncGridDimensions(oldViewRows, oldCols, GetViewRowCount(), static_cast<int>(m_columnCount));
+            if (coalescedCmd->MatchesSnapshot(m_rows, m_columnCount)) {
+                m_undoStack.pop_back();
+                --m_undoIndex;
+            }
+        } else {
+            auto cmd = std::make_unique<ReplaceAllDataCommand>(std::move(rows), columnCount, true);
+            cmd->Apply(*this);
+            PushUndoCommand(std::move(cmd));
+        }
         if (wasEmptyCols && m_columnCount > 0) {
             AutoSizeColumns();
         }
@@ -1884,6 +1975,9 @@ void CsvEditor::UpdateSummaryLabel() {
 }
 
 void CsvEditor::UpdateActionButtons() {
+    if (IsBeingDeleted() || m_deleteRowButton == nullptr || m_deleteColButton == nullptr || m_grid == nullptr) {
+        return;
+    }
     m_deleteRowButton->Enable(CanDeleteRows());
     m_deleteColButton->Enable(CanDeleteColumns());
 }
@@ -2075,12 +2169,16 @@ void CsvEditor::InsertColsAt(std::size_t colPos, std::size_t count) {
     if (count == 0) {
         return;
     }
+    const std::size_t clampedColPos = std::min(colPos, m_columnCount);
     const std::size_t oldRowCount = m_rows.size();
     const std::size_t newRowCount = m_rows.empty() ? 1 : m_rows.size();
+    std::vector<std::size_t> oldRowSizes(m_rows.size());
+    std::ranges::transform(m_rows, oldRowSizes.begin(), [](const auto& row) { return row.size(); });
     if (m_rows.empty() && m_firstRowAsHeader) {
         SetFirstRowAsHeader(false);
     }
-    ApplyCommand(std::make_unique<InsertColsCommand>(colPos, count, oldRowCount, newRowCount));
+    ApplyCommand(
+        std::make_unique<InsertColsCommand>(clampedColPos, count, oldRowCount, newRowCount, std::move(oldRowSizes)));
 }
 
 void CsvEditor::RenameHeaderColumn(int col) {

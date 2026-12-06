@@ -91,7 +91,8 @@ jobs:
         run: |
           cmake --preset ci-macos26 \
             -DROTTOOLS_BUILD_ROTREADER=ON \
-            -DROTTOOLS_BUILD_ROTPAD=OFF
+            -DROTTOOLS_BUILD_ROTPAD=OFF \
+            -DROTTOOLS_BUILD_ROTCSV=OFF
 
       - name: Verify wxWidgets version
         shell: bash

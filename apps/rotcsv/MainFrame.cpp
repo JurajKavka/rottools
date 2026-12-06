@@ -210,10 +210,14 @@ MainFrame::MainFrame(wxWindow* parent, const wxFileName& initialDirectory) : Mai
 
 MainFrame::~MainFrame() {
     m_sourceSyncTimer.Stop();
+    if (m_csvSourcePanel != nullptr) {
+        m_csvSourcePanel->Unbind(wxEVT_STC_CHANGE, &MainFrame::HandleSourcePanelTextChanged, this);
+    }
     m_documentWatcher.reset();
     m_browserWatcher.reset();
     if (m_findDialog != nullptr) {
         m_findDialog->Destroy();
+        m_findDialog = nullptr;
     }
 }
 
@@ -274,6 +278,7 @@ void MainFrame::ConfigureMenusAndToolbar() {
     });
     if (themeItemIt != viewItems.end()) {
         m_viewMenu->Destroy(*themeItemIt);
+        m_themeSubmenu = nullptr;
     }
 
     m_bookmarkCurrentDirectoryMenuItem =
@@ -295,18 +300,12 @@ void MainFrame::ConfigureMenusAndToolbar() {
 }
 
 void MainFrame::HandleNewFileMenuItemClick(wxCommandEvent&) {
-    FlushSourceSync();
-    if (m_sourceHasSyntaxError && m_csvSourcePanel->HasUnsavedChanges()) {
-        if (!ConfirmSaveAllBeforeDiscard()) {
-            return;
-        }
-        m_sourceHasSyntaxError = false;
-        m_csvSourcePanel->MarkSaved();
+    if (!ConfirmSaveAllBeforeDiscard()) {
+        return;
     }
 
-    if (m_csvEditor->NewDocument()) {
-        m_csvEditor->FocusGrid();
-    }
+    m_csvEditor->DiscardDocument();
+    m_csvEditor->FocusGrid();
 }
 
 void MainFrame::HandleNewWindowMenuItemClick(wxCommandEvent&) {
@@ -378,15 +377,16 @@ void MainFrame::HandleOpenFile(const wxFileName& filePath) {
     }
 
     FlushSourceSync();
-    if (m_sourceHasSyntaxError && m_csvSourcePanel->HasUnsavedChanges()) {
-        if (!ConfirmSaveAllBeforeDiscard()) {
-            return;
-        }
-        m_sourceHasSyntaxError = false;
-        m_csvSourcePanel->MarkSaved();
+    if (!absolutePath.FileExists() || !absolutePath.IsFileReadable()) {
+        (void)m_csvEditor->OpenFile(absolutePath, false);
+        return;
     }
 
-    if (m_csvEditor->OpenFile(absolutePath)) {
+    if (!ConfirmSaveAllBeforeDiscard()) {
+        return;
+    }
+
+    if (m_csvEditor->OpenFile(absolutePath, false)) {
         m_csvEditor->FocusGrid();
     }
 }
@@ -1303,18 +1303,26 @@ bool MainFrame::HasAnyUnsavedChanges() const {
 
 bool MainFrame::ConfirmSaveAllBeforeDiscard() {
     FlushSourceSync();
-    if (m_sourceHasSyntaxError && m_csvSourcePanel->HasUnsavedChanges()) {
+    if (m_sourceHasSyntaxError) {
         const wxFileName& currentFile = m_csvEditor->GetCurrentFile();
+        const bool fileMissing = currentFile.IsOk() && !currentFile.FileExists();
+        if (!m_csvSourcePanel->HasUnsavedChanges() && !m_csvEditor->HasUnsavedChanges() && !fileMissing) {
+            return true;
+        }
         const wxString name = currentFile.IsOk() ? currentFile.GetFullName() : _("Untitled");
-        const wxString message = wxString::Format(
-            _("The CSV source in \"%s\" has a syntax error at record %zu.\n\nSave the raw source text before "
-              "continuing?"),
-            name.c_str(), m_sourceSyntaxErrorRecord);
+        const wxString message =
+            fileMissing
+                ? wxString::Format(_("\"%s\" was removed on disk and its CSV source has a syntax error at record "
+                                     "%zu.\n\nSave the raw source text before continuing?"),
+                                   name.c_str(), m_sourceSyntaxErrorRecord)
+                : wxString::Format(_("The CSV source in \"%s\" has a syntax error at record %zu.\n\nSave the raw "
+                                     "source text before continuing?"),
+                                   name.c_str(), m_sourceSyntaxErrorRecord);
         wxMessageDialog dialog(this, message, kApplicationTitle, wxYES_NO | wxCANCEL | wxICON_WARNING);
         dialog.SetYesNoCancelLabels(_("Save Raw Text"), _("Don't Save"), wxGetStockLabel(wxID_CANCEL));
         switch (dialog.ShowModal()) {
             case wxID_YES:
-                return SaveRawSourceDocument(!currentFile.IsOk());
+                return SaveRawSourceDocument(!currentFile.IsOk(), fileMissing);
             case wxID_NO:
                 return true;
             default:
@@ -1340,7 +1348,7 @@ bool MainFrame::SaveDocumentAs() {
     return m_csvEditor->SaveAs();
 }
 
-bool MainFrame::SaveRawSourceDocument(bool choosePath) {
+bool MainFrame::SaveRawSourceDocument(bool choosePath, bool missingFileRecreationConfirmed) {
     wxMessageDialog confirm(
         this,
         wxString::Format(
@@ -1354,7 +1362,8 @@ bool MainFrame::SaveRawSourceDocument(bool choosePath) {
     }
 
     wxFileName targetPath = m_csvEditor->GetCurrentFile();
-    if (choosePath || !targetPath.IsOk()) {
+    const bool selectedNewTarget = choosePath || !targetPath.IsOk();
+    if (selectedNewTarget) {
         const std::optional<wxFileName> chosen = HandleSelectSaveFile(targetPath);
         if (!chosen || !chosen->IsOk()) {
             return false;
@@ -1368,6 +1377,10 @@ bool MainFrame::SaveRawSourceDocument(bool choosePath) {
                      this);
         return false;
     }
+    if (!selectedNewTarget &&
+        !m_csvEditor->ConfirmOverwriteExternalChanges(targetPath, missingFileRecreationConfirmed)) {
+        return false;
+    }
 
     const wxString rawText = m_csvSourcePanel->GetText();
     if (!WriteFileUtf8(targetPath, rawText)) {
@@ -1377,6 +1390,7 @@ bool MainFrame::SaveRawSourceDocument(bool choosePath) {
 
     const bool pathChanged = !IsSameFilePath(m_csvEditor->GetCurrentFile(), targetPath);
     m_csvEditor->SetDocumentBaseline(targetPath, rawText);
+    m_csvEditor->MarkSaved();
     m_csvSourcePanel->MarkSaved();
     UpdateBookmarkCommands();
     UpdateDocumentTitle();

@@ -144,10 +144,12 @@ class CsvEditor : public wxPanel {
     void DiscardDocument();
     [[nodiscard]] bool ShowOpenDialog();
     /** Open and parse a UTF-8 CSV file. Reports errors via onError. */
-    bool OpenFile(const wxFileName& filePath);
+    bool OpenFile(const wxFileName& filePath, bool confirmDiscard = true);
     [[nodiscard]] bool Save();
     [[nodiscard]] bool SaveAs();
     [[nodiscard]] bool ConfirmSaveBeforeDiscard();
+    [[nodiscard]] bool ConfirmOverwriteExternalChanges(const wxFileName& filePath,
+                                                       bool missingFileRecreationConfirmed = false);
 
     /** Replace the grid model from CSV text and clear undo history. */
     bool LoadCsvText(const wxString& text, LoadBehavior loadBehavior = LoadBehavior::ResetToTop,
@@ -277,8 +279,6 @@ class CsvEditor : public wxPanel {
     void RequestDocumentWatch() const;
 
     [[nodiscard]] bool SaveFile(const wxFileName& filePath, bool missingFileRecreationConfirmed = false);
-    [[nodiscard]] bool ConfirmOverwriteExternalChanges(const wxFileName& filePath,
-                                                       bool missingFileRecreationConfirmed = false);
 
     [[nodiscard]] std::vector<int> GetTargetViewRows() const;
     [[nodiscard]] std::vector<int> GetTargetCols() const;

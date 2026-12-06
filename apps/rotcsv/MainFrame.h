@@ -189,7 +189,7 @@ class MainFrame final : public MainFrameWx {
     [[nodiscard]] bool ConfirmSaveAllBeforeDiscard();
     [[nodiscard]] bool SaveDocument();
     [[nodiscard]] bool SaveDocumentAs();
-    [[nodiscard]] bool SaveRawSourceDocument(bool choosePath);
+    [[nodiscard]] bool SaveRawSourceDocument(bool choosePath, bool missingFileRecreationConfirmed = false);
     void UpdateDocumentTitle();
 
     [[nodiscard]] std::optional<SearchTarget> GetFocusedSearchTarget() const;
