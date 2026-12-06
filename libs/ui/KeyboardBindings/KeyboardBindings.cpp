@@ -46,6 +46,9 @@ int KeyboardBindings::RegisterEvent(KeyboardOperation operation) {
         case KeyboardOperation::Paste:
             id = wxID_PASTE;
             break;
+        case KeyboardOperation::Cancel:
+            id = wxID_CANCEL;
+            break;
     }
     if (!m_bindings.emplace(operation, Binding{id}).second) {
         return wxID_NONE;
@@ -131,6 +134,8 @@ wxAcceleratorEntry KeyboardBindings::GetPrimaryEntry(KeyboardOperation operation
         case KeyboardOperation::Copy:
         case KeyboardOperation::Paste:
             return wxGetStockAccelerator(id);
+        case KeyboardOperation::Cancel:
+            return {wxACCEL_NORMAL, WXK_ESCAPE, id};
     }
     return {};
 }

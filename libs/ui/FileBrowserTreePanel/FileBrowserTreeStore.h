@@ -1,6 +1,7 @@
 #pragma once
 
 #include <wx/dataview.h>
+#include <wx/settings.h>
 
 #include <functional>
 #include <utility>
@@ -9,8 +10,18 @@
 class FileBrowserTreeStore : public wxDataViewTreeStore {
    public:
     using NameEditedCallback = std::function<void(const wxDataViewItem&, const wxString&)>;
+    using IsItemCutCallback = std::function<bool(const wxDataViewItem&)>;
 
-    explicit FileBrowserTreeStore(NameEditedCallback onNameEdited) : m_onNameEdited(std::move(onNameEdited)) {}
+    explicit FileBrowserTreeStore(NameEditedCallback onNameEdited, IsItemCutCallback isItemCut = {})
+        : m_onNameEdited(std::move(onNameEdited)), m_isItemCut(std::move(isItemCut)) {}
+
+    bool GetAttr(const wxDataViewItem& item, unsigned int, wxDataViewItemAttr& attr) const override {
+        if (m_isItemCut && m_isItemCut(item)) {
+            attr.SetColour(wxSystemSettings::GetColour(wxSYS_COLOUR_GRAYTEXT));
+            return true;
+        }
+        return false;
+    }
 
     bool SetValue(const wxVariant& value, const wxDataViewItem& item, unsigned int) override {
         wxDataViewIconText label;
@@ -24,4 +35,5 @@ class FileBrowserTreeStore : public wxDataViewTreeStore {
 
    private:
     NameEditedCallback m_onNameEdited;
+    IsItemCutCallback m_isItemCut;
 };

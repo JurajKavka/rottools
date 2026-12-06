@@ -8,7 +8,17 @@
 #include <optional>
 #include <vector>
 
-enum class KeyboardOperation { OpenItem, OpenParent, RenameFile, MoveToTrash, PermanentlyDelete, Cut, Copy, Paste };
+enum class KeyboardOperation {
+    OpenItem,
+    OpenParent,
+    RenameFile,
+    MoveToTrash,
+    PermanentlyDelete,
+    Cut,
+    Copy,
+    Paste,
+    Cancel
+};
 enum class FileBrowserKeyboardLayout { MacOsStyle, LinuxStyle };
 
 // Owns the accelerator table of a window for its lifetime. The window must
