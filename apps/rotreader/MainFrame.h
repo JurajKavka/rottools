@@ -25,6 +25,7 @@ class MainFrame : public MainFrameWx {
     enum class SearchTarget {
         MarkdownPreview,
         MarkdownEditor,
+        FileBrowser,
     };
 
     // Store a pointer to your custom panel
@@ -64,6 +65,7 @@ class MainFrame : public MainFrameWx {
      */
     bool m_replaceEditorStatusOnPreviewReady = false;
     wxFindReplaceData m_findData{wxFR_DOWN};
+    wxFindReplaceData m_browserFindData{wxFR_DOWN};
     wxFindReplaceDialog* m_findDialog = nullptr;
     SearchTarget m_searchTarget = SearchTarget::MarkdownPreview;
     bool m_findDialogIsReplace = false;
@@ -88,6 +90,10 @@ class MainFrame : public MainFrameWx {
     void HandleFindDialogClose(wxFindDialogEvent& event);
     [[nodiscard]] std::optional<SearchTarget> GetFocusedSearchTarget() const;
     void ShowFindDialog(bool replace);
+    void ShowFileBrowserFindDialog();
+    void ShowMarkdownEditorFindDialog(bool replace);
+    void ShowMarkdownPreviewFindDialog();
+    void OpenFindDialog(SearchTarget target, bool replace, wxFindReplaceData& findData, const wxString& title);
     void HandleUpdateUndoMenuItem(wxUpdateUIEvent& event);
     void HandleUpdateRedoMenuItem(wxUpdateUIEvent& event);
     void HandleUpdateCopyMenuItem(wxUpdateUIEvent& event);

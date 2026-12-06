@@ -86,6 +86,7 @@ FileBrowserTreePanel::FileBrowserTreePanel(wxWindow* parent, Callbacks callbacks
     m_dataViewTreeCtrl1->Bind(wxEVT_DATAVIEW_ITEM_START_EDITING, &FileBrowserTreePanel::HandleItemStartEditing, this);
     m_dataViewTreeCtrl1->Bind(wxEVT_DATAVIEW_ITEM_EDITING_DONE, &FileBrowserTreePanel::HandleItemEditingDone, this);
     m_dataViewTreeCtrl1->Bind(wxEVT_SET_FOCUS, &FileBrowserTreePanel::HandleTreeFocus, this);
+    m_dataViewTreeCtrl1->Bind(wxEVT_CHAR, &FileBrowserTreePanel::HandleTreeChar, this);
     const int openId = m_keyboardBindings.RegisterEvent(KeyboardOperation::OpenItem);
     const int renameId = m_keyboardBindings.RegisterEvent(KeyboardOperation::RenameFile);
     const int trashId = m_keyboardBindings.RegisterEvent(KeyboardOperation::MoveToTrash);
@@ -145,6 +146,62 @@ wxDataViewItem FileBrowserTreePanel::FindChildByText(const wxString& text) const
     return wxDataViewItem();
 }
 
+bool FileBrowserTreePanel::HasFindFocus() const {
+    return ContainsFocus(m_dataViewTreeCtrl1) && !IsEditingName();
+}
+
+bool FileBrowserTreePanel::FindName(const wxString& text, const TextSearchOptions& options) {
+    if (text.empty() || !IsShownOnScreen() || IsEditingName() || !IsSameFilePath(m_listedDirectory, m_currentPath)) {
+        return false;
+    }
+
+    const wxDataViewItem root;
+    const int count = m_dataViewTreeCtrl1->GetChildCount(root);
+    const int step = options.backwards ? -1 : 1;
+    const int first = options.backwards ? count - 1 : 0;
+    int index = first;
+    const wxDataViewItem selected = m_dataViewTreeCtrl1->GetSelection();
+    if (selected.IsOk()) {
+        for (int i = 0; i < count; ++i) {
+            if (m_dataViewTreeCtrl1->GetNthChild(root, i) == selected) {
+                index = i + step;
+                break;
+            }
+        }
+    }
+
+    const TextSearchOptions matchOptions{.matchCase = options.matchCase, .wholeWord = options.wholeWord};
+    for (int visited = 0; visited < count; ++visited, index += step) {
+        if (index < 0 || index >= count) {
+            if (!options.wrap) {
+                break;
+            }
+            index = first;
+        }
+        const wxDataViewItem item = m_dataViewTreeCtrl1->GetNthChild(root, index);
+        const wxString name = m_dataViewTreeCtrl1->GetItemText(item);
+        if (name != ".." && FindTextMatch(name, text, matchOptions).has_value()) {
+            SelectSearchMatch(item);
+            return true;
+        }
+    }
+    return false;
+}
+
+void FileBrowserTreePanel::FocusTree() {
+    if (IsShownOnScreen()) {
+        m_dataViewTreeCtrl1->SetFocus();
+    }
+}
+
+void FileBrowserTreePanel::SelectSearchMatch(const wxDataViewItem& item) {
+    wxDataViewItemArray selection;
+    selection.Add(item);
+    m_dataViewTreeCtrl1->SetSelections(selection);
+    m_dataViewTreeCtrl1->SetCurrentItem(item);
+    m_dataViewTreeCtrl1->EnsureVisible(item);
+}
+
 void FileBrowserTreePanel::UpdateTree(const std::vector<FileEntry>& entries) {
     auto sortedData = DirectoryScanner::SortEntries(entries);
 
@@ -154,17 +211,22 @@ void FileBrowserTreePanel::UpdateTree(const std::vector<FileEntry>& entries) {
 
     m_dataViewTreeCtrl1->AppendItem(root, "..", kFolderIconIndex);
 
+    wxDataViewItemArray selections;
     for (const auto& entry : sortedData) {
+        const wxString name = entry.name;
         int iconIndex = kDefaultFileIconIndex;
         if (entry.isDirectory) {
             iconIndex = kFolderIconIndex;
-        } else if (IsMarkdownFile(wxFileName(entry.name))) {
+        } else if (IsMarkdownFile(wxFileName(name))) {
             iconIndex = kMarkdownFileIconIndex;
         }
-        m_dataViewTreeCtrl1->AppendItem(root, entry.name, iconIndex);
+        const wxDataViewItem item = m_dataViewTreeCtrl1->AppendItem(root, name, iconIndex);
+        if (m_requestedSelection && m_requestedSelection->name == name &&
+            (!m_requestedSelection->directoryOnly || entry.isDirectory)) {
+            selections.Add(item);
+        }
     }
 
-    wxDataViewItemArray selections;
     for (const wxString& text : m_savedSelectionTexts) {
         wxDataViewItem selection = FindChildByText(text);
         if (selection.IsOk()) {
@@ -172,6 +234,9 @@ void FileBrowserTreePanel::UpdateTree(const std::vector<FileEntry>& entries) {
         }
     }
     m_dataViewTreeCtrl1->SetSelections(selections);
+    if (m_requestedSelection && m_requestedSelection->directoryOnly && !selections.IsEmpty()) {
+        m_dataViewTreeCtrl1->SetCurrentItem(selections[0]);
+    }
     // Pulling a selection into view would defeat KeepPosition: the user may
     // have scrolled away from it deliberately.
     if (m_scrollBehavior == ScrollBehavior::ResetToTop && !selections.IsEmpty()) {
@@ -196,32 +261,39 @@ void FileBrowserTreePanel::UpdateTree(const std::vector<FileEntry>& entries) {
 }
 
 void FileBrowserTreePanel::ListDir(const wxFileName& fileName, ScrollBehavior scrollBehavior) {
-    m_scrollBehavior = scrollBehavior;
+    ListDirectory(wxFileName::DirName(fileName.GetFullPath()), scrollBehavior, std::nullopt);
+}
 
-    // Item names identify selections only within their current directory.
-    const wxFileName requestedDirectory = wxFileName::DirName(fileName.GetFullPath());
-    const bool sameDirectory = m_currentPath.IsOk() && m_currentPath.SameAs(requestedDirectory);
+void FileBrowserTreePanel::ListDirectory(const wxFileName& directory, ScrollBehavior scrollBehavior,
+                                         std::optional<RequestedSelection> selection) {
+    const bool sameDirectory = IsSameFilePath(m_currentPath, directory);
+    if (!sameDirectory) {
+        m_keyboardBindings.ResetTypeAhead();
+    }
+    // A rescan of the pending destination must carry the explicit selection forward.
+    if (selection || !sameDirectory) {
+        m_requestedSelection = std::move(selection);
+    }
+    m_scrollBehavior = m_requestedSelection ? ScrollBehavior::ResetToTop : scrollBehavior;
     m_savedSelectionTexts.clear();
-    if (sameDirectory) {
+    m_savedTopItemText.clear();
+
+    // The visible rows can still belong to the directory we are leaving.
+    if (!m_requestedSelection && sameDirectory && IsSameFilePath(m_listedDirectory, directory)) {
         wxDataViewItemArray selections;
         m_dataViewTreeCtrl1->GetSelections(selections);
         std::transform(selections.begin(), selections.end(), std::back_inserter(m_savedSelectionTexts),
-                       [this](const wxDataViewItem& selection) { return m_dataViewTreeCtrl1->GetItemText(selection); });
-    }
-
-    m_savedTopItemText.clear();
-    if (sameDirectory && scrollBehavior == ScrollBehavior::KeepPosition) {
-        wxDataViewItem topItem = m_dataViewTreeCtrl1->GetTopItem();
-        if (topItem.IsOk()) {
-            m_savedTopItemText = m_dataViewTreeCtrl1->GetItemText(topItem);
+                       [this](const wxDataViewItem& item) { return m_dataViewTreeCtrl1->GetItemText(item); });
+        if (m_scrollBehavior == ScrollBehavior::KeepPosition) {
+            const wxDataViewItem topItem = m_dataViewTreeCtrl1->GetTopItem();
+            if (topItem.IsOk()) {
+                m_savedTopItemText = m_dataViewTreeCtrl1->GetItemText(topItem);
+            }
         }
     }
 
-    // Force the path to interpret its entire string structure as a directory.
-    // It is probably not needed when working with `wxFileName` API ...
-    m_currentPath = requestedDirectory;
-
-    m_directoryScanner.StartScan(fileName, m_scanOptions, this);
+    m_currentPath = directory;
+    m_scanRequestId = m_directoryScanner.StartScan(m_currentPath, m_scanOptions, this);
 }
 
 /**
@@ -234,11 +306,8 @@ void FileBrowserTreePanel::ShowFile(const wxFileName& fileName) {
     wxFileName absoluteFile(fileName);
     absoluteFile.MakeAbsolute();
 
-    m_scrollBehavior = ScrollBehavior::ResetToTop;
-    m_savedSelectionTexts = {absoluteFile.GetFullName()};
-    m_savedTopItemText.clear();
-    m_currentPath = wxFileName::DirName(absoluteFile.GetPath());
-    m_directoryScanner.StartScan(m_currentPath, m_scanOptions, this);
+    ListDirectory(wxFileName::DirName(absoluteFile.GetPath()), ScrollBehavior::ResetToTop,
+                  RequestedSelection{.name = absoluteFile.GetFullName()});
 }
 
 wxFileName FileBrowserTreePanel::GetCurrentDirectory() const {
@@ -250,12 +319,13 @@ void FileBrowserTreePanel::SetKeyboardLayout(FileBrowserKeyboardLayout fileBrows
 }
 
 void FileBrowserTreePanel::HandleDirectoryScanComplete(DirectoryScannerEvent& event) {
-    if (!IsShowingDir(event.currentDirectory)) {
+    if (event.requestId != m_scanRequestId || !IsShowingDir(event.currentDirectory)) {
         return;
     }
     // Replacing rows can end an inline edit while the old items are being removed.
     m_listedDirectory.Clear();
     UpdateTree(event.files);
+    m_requestedSelection.reset();
     SetNameEditing(false);
     m_listedDirectory = wxFileName::DirName(event.currentDirectory.GetFullPath());
     if (m_callbacks.onDirectoryChanged) {
@@ -403,7 +473,15 @@ void FileBrowserTreePanel::OpenPath(const wxFileName& path) {
             m_callbacks.onFileOpened(path);
         }
     } else if (path.DirExists()) {
-        ListDir(path);
+        std::optional<RequestedSelection> selection;
+        if (m_listedDirectory.GetDirCount() > 0) {
+            wxFileName parent = m_listedDirectory;
+            parent.RemoveLastDir();
+            if (IsSameFilePath(parent, path)) {
+                selection = RequestedSelection{.name = GetLastDirectoryName(m_listedDirectory), .directoryOnly = true};
+            }
+        }
+        ListDirectory(path, ScrollBehavior::ResetToTop, std::move(selection));
     }
 }
 
@@ -597,6 +675,9 @@ bool FileBrowserTreePanel::IsEditingName() const {
 }
 
 void FileBrowserTreePanel::SetNameEditing(bool editing) {
+    if (editing) {
+        m_keyboardBindings.ResetTypeAhead();
+    }
     m_editingName = editing && IsMacOsPlatform();
     m_keyboardBindings.SetEnabled(KeyboardOperation::OpenItem, !editing);
     m_keyboardBindings.SetEnabled(KeyboardOperation::RenameFile, !editing);
@@ -625,9 +706,39 @@ void FileBrowserTreePanel::HandleRenameCommand(wxCommandEvent& event) {
 }
 
 void FileBrowserTreePanel::HandleTreeFocus(wxFocusEvent& event) {
+    m_keyboardBindings.ResetTypeAhead();
     // An unchanged wxOSX edit can return focus without an editing-done event.
     SetNameEditing(false);
     event.Skip();
+}
+
+void FileBrowserTreePanel::HandleTreeChar(wxKeyEvent& event) {
+    if (!HasFindFocus() || !IsSameFilePath(m_listedDirectory, m_currentPath)) {
+        event.Skip();
+        return;
+    }
+
+    const auto prefix = m_keyboardBindings.HandleTypeAheadKey(event);
+    if (!prefix) {
+        event.Skip();
+        return;
+    }
+    if (prefix->length() < 2) {
+        return;
+    }
+
+    const wxDataViewItem root;
+    const int count = m_dataViewTreeCtrl1->GetChildCount(root);
+    for (int i = 0; i < count; ++i) {
+        const wxDataViewItem item = m_dataViewTreeCtrl1->GetNthChild(root, i);
+        const wxString name = m_dataViewTreeCtrl1->GetItemText(item);
+        if (name == ".." || name.Left(prefix->length()).CmpNoCase(*prefix) != 0) {
+            continue;
+        }
+
+        SelectSearchMatch(item);
+        return;
+    }
 }
 
 void FileBrowserTreePanel::HandleItemStartEditing(wxDataViewEvent& event) {
@@ -767,7 +878,7 @@ void FileBrowserTreePanel::PermanentlyDelete(const std::vector<DeletePrompt>& pa
 
 void FileBrowserTreePanel::HandleItemContextMenu(wxDataViewEvent& event) {
     const wxDataViewItem item = event.GetItem();
-    const wxFileName path = ResolveItemPath(item);
+    const wxFileName path = IsSameFilePath(m_listedDirectory, m_currentPath) ? ResolveItemPath(item) : wxFileName{};
     if (path.IsOk() && (m_dataViewTreeCtrl1->GetItemText(item) == ".." || !m_dataViewTreeCtrl1->IsSelected(item))) {
         m_dataViewTreeCtrl1->UnselectAll();
         m_dataViewTreeCtrl1->Select(item);
@@ -897,7 +1008,8 @@ void FileBrowserTreePanel::ShowBrowserContextMenu(const wxDataViewItem& row, con
     const int selection = m_dataViewTreeCtrl1->GetPopupMenuSelectionFromUser(menu);
     if (selection == closeId && m_callbacks.onCloseRequested) {
         m_callbacks.onCloseRequested();
-    } else if (path.IsOk() && selection == openId) {
+    } else if (path.IsOk() && selection == openId && IsSameFilePath(m_listedDirectory, directory) &&
+               IsSameFilePath(m_currentPath, directory)) {
         OpenPath(path);
     } else if (path.IsOk() && selection == copyPathId) {
         CopyPath(path);

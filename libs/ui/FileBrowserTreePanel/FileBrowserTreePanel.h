@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <functional>
 #include <optional>
 #include <string>
@@ -146,6 +147,10 @@ class FileBrowserTreePanel : public FileBrowserTreePanelWx {
     void HandleUpdateOpenMenuItem(wxUpdateUIEvent& event);
     void ReloadCurrentDir();
     bool IsShowingDir(const wxFileName& dir) const;
+    [[nodiscard]] bool HasFindFocus() const;
+    /// Selects the next matching name in the current listing.
+    [[nodiscard]] bool FindName(const wxString& text, const TextSearchOptions& options = {});
+    void FocusTree();
     [[nodiscard]] bool CanCut() const;
     [[nodiscard]] bool CanCopy() const;
     [[nodiscard]] bool CanPaste() const;
@@ -154,12 +159,19 @@ class FileBrowserTreePanel : public FileBrowserTreePanelWx {
     void Paste();
 
    private:
+    struct RequestedSelection {
+        wxString name;
+        bool directoryOnly = false;
+    };
+
     DirectoryScanner m_directoryScanner;
+    std::uint64_t m_scanRequestId = 0;
     ScanOptions m_scanOptions;
     std::vector<FileTypeFilter> m_fileTypeFilters;
     int m_fileTypeSelection = 0;
     wxFileName m_currentPath;
     wxFileName m_listedDirectory;
+    std::optional<RequestedSelection> m_requestedSelection;
     std::vector<wxString> m_savedSelectionTexts;
     /// Text of the row at the top of the viewport, saved so a KeepPosition
     /// re-list can scroll back to it (item handles do not survive the rebuild)
@@ -171,9 +183,12 @@ class FileBrowserTreePanel : public FileBrowserTreePanelWx {
     KeyboardBindings m_keyboardBindings;
     bool m_editingName = false;
 
+    void ListDirectory(const wxFileName& directory, ScrollBehavior scrollBehavior,
+                       std::optional<RequestedSelection> selection);
     void UpdateTree(const std::vector<FileEntry>& entries);
     /// Finds the top-level row with the given text; invalid item if none match
     wxDataViewItem FindChildByText(const wxString& text) const;
+    void SelectSearchMatch(const wxDataViewItem& item);
     /// Resolves a file-browser row, including "..", to its filesystem path.
     [[nodiscard]] wxFileName ResolveItemPath(const wxDataViewItem& item) const;
     [[nodiscard]] wxFileName GetFocusedSelectionPath() const;
@@ -188,6 +203,7 @@ class FileBrowserTreePanel : public FileBrowserTreePanelWx {
     void SetNameEditing(bool editing);
     void BeginRename(const wxDataViewItem& item);
     void HandleTreeFocus(wxFocusEvent& event);
+    void HandleTreeChar(wxKeyEvent& event);
     void HandleItemStartEditing(wxDataViewEvent& event);
     void HandleItemEditingDone(wxDataViewEvent& event);
     void HandleNameEdited(const wxDataViewItem& item, const wxString& newName);

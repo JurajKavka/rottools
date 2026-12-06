@@ -7,9 +7,11 @@
 #include <filesystem>
 #include <format>
 #include <iostream>
+#include <optional>
 #include <string>
 #include <utility>
 
+class wxFindDialogEvent;
 class wxMenu;
 class wxMenuItem;
 class wxWindow;
@@ -39,6 +41,25 @@ struct TextSearchOptions {
     bool wholeWord = false;
     bool wrap = true;
 };
+
+/**
+ * @brief Extracts search options from a wxFindReplaceDialog event.
+ */
+[[nodiscard]] TextSearchOptions GetTextSearchOptions(const wxFindDialogEvent& event);
+
+/**
+ * @brief Finds the next occurrence of @p text in @p contents.
+ *
+ * Searches forward from @p start, or backward ending at or before @p start
+ * when @c options.backwards is set (clamped to @c contents.length()).
+ * Does not wrap around; callers handle wrapping.
+ *
+ * @return Half-open [start, end) character indices in @p contents, or std::nullopt
+ */
+[[nodiscard]] std::optional<std::pair<std::size_t, std::size_t>> FindTextMatch(const wxString& contents,
+                                                                               const wxString& text,
+                                                                               const TextSearchOptions& options = {},
+                                                                               std::size_t start = 0);
 
 namespace detail {
 // Serializes writes so a whole line stays atomic even when worker threads log

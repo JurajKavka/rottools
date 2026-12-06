@@ -39,18 +39,8 @@ constexpr auto kMarkdownFileWildcard = "Markdown files (*.md;*.markdown)|*.md;*.
 constexpr auto kOpenFileWildcard = "All files (*)|*";
 constexpr auto kApplicationTitle = "ROT Reader";
 constexpr std::size_t kMaximumSearchSeedLength = 150;
-constexpr std::size_t kMaximumReferenceBytes = 2 * 1024 * 1024;
+constexpr std::size_t kMaximumReferenceBytes = 50 * 1024 * 1024;
 constexpr int kFindDialogMarginDip = 12;
-
-TextSearchOptions GetTextSearchOptions(const wxFindDialogEvent& event) {
-    const int flags = event.GetFlags();
-    return {
-        .backwards = (flags & wxFR_DOWN) == 0,
-        .matchCase = (flags & wxFR_MATCHCASE) != 0,
-        .wholeWord = (flags & wxFR_WHOLEWORD) != 0,
-        .wrap = true,
-    };
-}
 }  // namespace
 
 MainFrame::MainFrame(wxWindow* parent, const wxFileName& initialDirectory) : MainFrameWx(parent) {
@@ -120,10 +110,8 @@ MainFrame::MainFrame(wxWindow* parent, const wxFileName& initialDirectory) : Mai
 #ifdef __WXOSX__
     Bind(wxEVT_MENU_HIGHLIGHT, &MainFrame::HandleMenuHighlight, this);
 #endif
-    Bind(wxEVT_MENU, &MainFrame::HandleAddOrRemoveDirectoryBookmark, this,
-         m_bookmarkCurrentDirectoryMenuItem->GetId());
-    Bind(wxEVT_MENU, &MainFrame::HandleAddOrRemoveDocumentBookmark, this,
-         m_bookmarkCurrentDocumentMenuItem->GetId());
+    Bind(wxEVT_MENU, &MainFrame::HandleAddOrRemoveDirectoryBookmark, this, m_bookmarkCurrentDirectoryMenuItem->GetId());
+    Bind(wxEVT_MENU, &MainFrame::HandleAddOrRemoveDocumentBookmark, this, m_bookmarkCurrentDocumentMenuItem->GetId());
     Bind(wxEVT_MENU, &MainFrame::HandleOpenBookmark, this, m_bookmarkMenuBaseId,
          m_bookmarkMenuBaseId + static_cast<int>(BookmarkStore::MaximumBookmarks) - 1);
 
@@ -337,35 +325,31 @@ void MainFrame::HandleFindDialogFind(wxFindDialogEvent& event) {
     }
 
     const TextSearchOptions options = GetTextSearchOptions(event);
-    const bool found = m_searchTarget == SearchTarget::MarkdownEditor
-                           ? m_markdownEditorPanel->FindText(event.GetFindString(), options)
-                           : m_markdownPreviewPanel->FindText(event.GetFindString(), options) != wxNOT_FOUND;
-    if (!found) {
-        wxBell();
+    const wxString text = event.GetFindString();
+    switch (m_searchTarget) {
+        case SearchTarget::MarkdownEditor:
+            m_markdownEditorPanel->FindText(text, options);
+            break;
+        case SearchTarget::MarkdownPreview:
+            m_markdownPreviewPanel->FindText(text, options);
+            break;
+        case SearchTarget::FileBrowser:
+            (void)m_fileBrowserPanel->FindName(text, options);
+            break;
     }
 }
 
 void MainFrame::HandleFindDialogReplace(wxFindDialogEvent& event) {
-    if (event.GetDialog() != m_findDialog) {
-        return;
-    }
-
-    if (m_searchTarget != SearchTarget::MarkdownEditor ||
-        !m_markdownEditorPanel->ReplaceText(event.GetFindString(), event.GetReplaceString(),
-                                            GetTextSearchOptions(event))) {
-        wxBell();
+    if (event.GetDialog() == m_findDialog && m_searchTarget == SearchTarget::MarkdownEditor) {
+        (void)m_markdownEditorPanel->ReplaceText(event.GetFindString(), event.GetReplaceString(),
+                                                 GetTextSearchOptions(event));
     }
 }
 
 void MainFrame::HandleFindDialogReplaceAll(wxFindDialogEvent& event) {
-    if (event.GetDialog() != m_findDialog) {
-        return;
-    }
-
-    if (m_searchTarget != SearchTarget::MarkdownEditor ||
-        m_markdownEditorPanel->ReplaceAllText(event.GetFindString(), event.GetReplaceString(),
-                                              GetTextSearchOptions(event)) == 0) {
-        wxBell();
+    if (event.GetDialog() == m_findDialog && m_searchTarget == SearchTarget::MarkdownEditor) {
+        (void)m_markdownEditorPanel->ReplaceAllText(event.GetFindString(), event.GetReplaceString(),
+                                                    GetTextSearchOptions(event));
     }
 }
 
@@ -381,6 +365,9 @@ void MainFrame::HandleFindDialogClose(wxFindDialogEvent& event) {
     m_findDialog->Destroy();
     m_findDialog = nullptr;
     m_findDialogIsReplace = false;
+    if (m_searchTarget == SearchTarget::FileBrowser) {
+        m_fileBrowserPanel->FocusTree();
+    }
 }
 
 std::optional<MainFrame::SearchTarget> MainFrame::GetFocusedSearchTarget() const {
@@ -389,6 +376,9 @@ std::optional<MainFrame::SearchTarget> MainFrame::GetFocusedSearchTarget() const
     }
     if (ContainsFocus(m_markdownPreviewPanel)) {
         return SearchTarget::MarkdownPreview;
+    }
+    if (m_fileBrowserPanel && m_fileBrowserPanel->HasFindFocus()) {
+        return SearchTarget::FileBrowser;
     }
     return std::nullopt;
 }
@@ -402,8 +392,45 @@ void MainFrame::ShowFindDialog(bool replace) {
         return;
     }
 
+    switch (*target) {
+        case SearchTarget::FileBrowser:
+            ShowFileBrowserFindDialog();
+            break;
+        case SearchTarget::MarkdownEditor:
+            ShowMarkdownEditorFindDialog(replace);
+            break;
+        case SearchTarget::MarkdownPreview:
+            ShowMarkdownPreviewFindDialog();
+            break;
+    }
+}
+
+void MainFrame::ShowFileBrowserFindDialog() {
+    OpenFindDialog(SearchTarget::FileBrowser, false, m_browserFindData, _("Find in File Browser"));
+}
+
+void MainFrame::ShowMarkdownEditorFindDialog(bool replace) {
+    const wxString selection = m_markdownEditorPanel->GetSelectedText();
+    if (!selection.IsEmpty() && selection.length() <= kMaximumSearchSeedLength && selection.Find('\n') == wxNOT_FOUND &&
+        selection.Find('\r') == wxNOT_FOUND) {
+        m_findData.SetFindString(selection);
+    }
+    OpenFindDialog(SearchTarget::MarkdownEditor, replace, m_findData,
+                   replace ? _("Replace in Markdown") : _("Find in Markdown"));
+}
+
+void MainFrame::ShowMarkdownPreviewFindDialog() {
+    const wxString selection = m_markdownPreviewPanel->GetSelectedText();
+    if (!selection.IsEmpty() && selection.length() <= kMaximumSearchSeedLength && selection.Find('\n') == wxNOT_FOUND &&
+        selection.Find('\r') == wxNOT_FOUND) {
+        m_findData.SetFindString(selection);
+    }
+    OpenFindDialog(SearchTarget::MarkdownPreview, false, m_findData, _("Find in Preview"));
+}
+
+void MainFrame::OpenFindDialog(SearchTarget target, bool replace, wxFindReplaceData& findData, const wxString& title) {
     if (m_findDialog != nullptr) {
-        if (*target == m_searchTarget && replace == m_findDialogIsReplace) {
+        if (target == m_searchTarget && replace == m_findDialogIsReplace) {
             m_findDialog->Raise();
             m_findDialog->SetFocus();
             return;
@@ -416,21 +443,9 @@ void MainFrame::ShowFindDialog(bool replace) {
         m_findDialog = nullptr;
     }
 
-    m_searchTarget = *target;
+    m_searchTarget = target;
     m_findDialogIsReplace = replace;
-
-    const wxString selection = m_searchTarget == SearchTarget::MarkdownEditor
-                                   ? m_markdownEditorPanel->GetSelectedText()
-                                   : m_markdownPreviewPanel->GetSelectedText();
-    if (!selection.IsEmpty() && selection.length() <= kMaximumSearchSeedLength && selection.Find('\n') == wxNOT_FOUND &&
-        selection.Find('\r') == wxNOT_FOUND) {
-        m_findData.SetFindString(selection);
-    }
-
-    const wxString title = replace                                          ? _("Replace in Markdown")
-                           : m_searchTarget == SearchTarget::MarkdownEditor ? _("Find in Markdown")
-                                                                            : _("Find in Preview");
-    m_findDialog = new wxFindReplaceDialog(this, &m_findData, title, replace ? wxFR_REPLACEDIALOG : 0);
+    m_findDialog = new wxFindReplaceDialog(this, &findData, title, replace ? wxFR_REPLACEDIALOG : 0);
     m_findDialog->Show();
 
     const int margin = FromDIP(kFindDialogMarginDip);
@@ -469,8 +484,9 @@ void MainFrame::HandleUpdateFindMenuItem(wxUpdateUIEvent& event) {
 }
 
 void MainFrame::HandleUpdateReplaceMenuItem(wxUpdateUIEvent& event) {
-    event.Enable(ContainsFocus(m_markdownEditorPanel) ||
-                 (m_findDialog != nullptr && m_searchTarget == SearchTarget::MarkdownEditor));
+    const bool browserHasFocus = m_fileBrowserPanel && m_fileBrowserPanel->HasFindFocus();
+    const bool editorDialogIsOpen = m_findDialog != nullptr && m_searchTarget == SearchTarget::MarkdownEditor;
+    event.Enable(!browserHasFocus && (ContainsFocus(m_markdownEditorPanel) || editorDialogIsOpen));
 }
 
 // Collapses every panel except the always-visible markdown preview so it fills
@@ -493,6 +509,10 @@ void MainFrame::HandleToggleFileTreeBrowserMenuItemClick(wxCommandEvent& event) 
 
 void MainFrame::HideFileBrowser() {
     const bool browserHadFocus = ContainsFocus(m_fileBrowserPanel);
+    if (m_findDialog && m_searchTarget == SearchTarget::FileBrowser) {
+        m_findDialog->Destroy();
+        m_findDialog = nullptr;
+    }
     m_viewMenu->Check(wxID_TOGGLE_FILE_BROWSER_MENU_ITEM, false);
     if (!m_mainSplitter->IsSplit()) {
         if (browserHadFocus) {
@@ -605,8 +625,7 @@ void MainFrame::HandleFontMenuItemClick(wxCommandEvent& event) {
 }
 
 void MainFrame::HandleCopyEnglishReviewPromptMenuItemClick(wxCommandEvent&) {
-    if (!m_currentDocument.IsOk() || !m_currentDocument.FileExists() ||
-        m_markdownEditorPanel->HasUnsavedChanges()) {
+    if (!m_currentDocument.IsOk() || !m_currentDocument.FileExists() || m_markdownEditorPanel->HasUnsavedChanges()) {
         wxMessageBox(_("The document has not been saved. Save it before copying an English review prompt."),
                      _("Document Not Saved"), wxOK | wxICON_ERROR, this);
         return;
@@ -625,8 +644,8 @@ void MainFrame::HandleCopyEnglishReviewPromptMenuItemClick(wxCommandEvent&) {
     wxClipboardLocker clipboard;
     if (!clipboard ||
         !wxTheClipboard->SetData(new wxTextDataObject(agent_prompts::MakeEnglishReview(m_currentDocument)))) {
-        wxMessageBox(_("Could not copy the English review prompt to the clipboard."), _("Error"),
-                     wxOK | wxICON_ERROR, this);
+        wxMessageBox(_("Could not copy the English review prompt to the clipboard."), _("Error"), wxOK | wxICON_ERROR,
+                     this);
         return;
     }
 
@@ -755,7 +774,7 @@ void MainFrame::ShowReferenceText(const wxFileName& filePath) {
     wxString text;
     switch (ReadTextFileUtf8(filePath, text, kMaximumReferenceBytes)) {
         case TextFileReadResult::TooLarge:
-            wxMessageBox(_("This file exceeds the 2 MiB quick-view limit. Use a search or chunked viewer instead."),
+            wxMessageBox(_("This file exceeds the 50 MiB quick-view limit. Use a search or chunked viewer instead."),
                          _("File Too Large"), wxOK | wxICON_INFORMATION, this);
             return;
         case TextFileReadResult::NotUtf8Text:
@@ -823,8 +842,8 @@ std::optional<wxString> MainFrame::HandleFileTreeBrowserSelectFolderName(const s
 
 void MainFrame::HandleFileTreeBrowserCreateFolderError(const FileBrowserTreePanel::CreateFolderError& error) {
     const wxString detail = wxString::FromUTF8(error.error.message().c_str());
-    const wxString message = wxString::Format(_("Could not create folder \"%s\": %s"), error.name.c_str(),
-                                              detail.c_str());
+    const wxString message =
+        wxString::Format(_("Could not create folder \"%s\": %s"), error.name.c_str(), detail.c_str());
     wxMessageBox(message, _("New Folder"), wxOK | wxICON_ERROR, this);
 }
 
@@ -848,10 +867,9 @@ bool MainFrame::HandleFileTreeBrowserConfirmPermanentlyDelete(
     if (paths.size() == 1) {
         const auto& path = paths.front();
         const wxString name = path.isDirectory ? GetLastDirectoryName(path.path) : path.path.GetFullName();
-        message =
-            path.isDirectory
-                ? wxString::Format(_("Permanently delete the folder \"%s\" and all its contents?"), name.c_str())
-                : wxString::Format(_("Permanently delete the file \"%s\"?"), name.c_str());
+        message = path.isDirectory
+                      ? wxString::Format(_("Permanently delete the folder \"%s\" and all its contents?"), name.c_str())
+                      : wxString::Format(_("Permanently delete the file \"%s\"?"), name.c_str());
         message += _("\n\nThis action cannot be undone.");
     } else {
         message = wxString::Format(_("Permanently delete %zu selected items and all folder contents?"
@@ -864,8 +882,9 @@ bool MainFrame::HandleFileTreeBrowserConfirmPermanentlyDelete(
 
 bool MainFrame::ConfirmBrowserDelete(const std::vector<FileBrowserTreePanel::DeletePrompt>& paths, wxString message,
                                      const wxString& action) {
-    message += _("\n\nThis operation runs synchronously and may take some time. The application will be "
-                 "unresponsive until it finishes.");
+    message +=
+        _("\n\nThis operation runs synchronously and may take some time. The application will be "
+          "unresponsive until it finishes.");
     const bool affectsCurrentDocument =
         std::ranges::any_of(paths, [this](const auto& path) { return IsCurrentDocumentAffectedByDelete(path); });
     if (affectsCurrentDocument && m_markdownEditorPanel->HasUnsavedChanges()) {
@@ -896,8 +915,8 @@ void MainFrame::HandleFileTreeBrowserDeleteError(const std::vector<FileBrowserTr
         const auto& error = errors.front();
         const wxString name = error.isDirectory ? GetLastDirectoryName(error.path) : error.path.GetFullName();
         const wxString detail = wxString::FromUTF8(error.error.message().c_str());
-        message = trash ? wxString::Format(_("Could not move \"%s\" to %s: %s"), name.c_str(),
-                                           trashName.c_str(), detail.c_str())
+        message = trash ? wxString::Format(_("Could not move \"%s\" to %s: %s"), name.c_str(), trashName.c_str(),
+                                           detail.c_str())
                         : wxString::Format(_("Could not completely delete \"%s\": %s"), name.c_str(), detail.c_str());
     } else {
         message = trash ? wxString::Format(_("Could not move %zu items to %s:"), errors.size(), trashName.c_str())
@@ -933,7 +952,7 @@ void MainFrame::HandleFileTreeBrowserCopyError(const std::vector<FileBrowserTree
 void MainFrame::HandleFileTreeBrowserRenameError(const FileBrowserTreePanel::RenameError& error) {
     const wxString detail = wxString::FromUTF8(error.error.message().c_str());
     const wxString message = wxString::Format(_("Could not rename \"%s\" to \"%s\": %s"), error.oldName.c_str(),
-                                             error.newName.c_str(), detail.c_str());
+                                              error.newName.c_str(), detail.c_str());
     wxMessageBox(message, _("Rename"), wxOK | wxICON_ERROR, this);
 }
 
@@ -977,7 +996,7 @@ bool MainFrame::HandleFileTreeBrowserBeforeMove(const std::vector<FileBrowserTre
 }
 
 void MainFrame::HandleFileTreeBrowserPathMoved(const FileBrowserTreePanel::MovePrompt& moved,
-                                             const wxFileName& destination) {
+                                               const wxFileName& destination) {
     if (IsCurrentDocumentAffectedByMove(moved)) {
         wxFileName relocated = destination;
         if (moved.isDirectory) {
@@ -1084,8 +1103,8 @@ void MainFrame::RebuildBookmarksMenu(const std::vector<BookmarkStore::Bookmark>&
             }
 
             const int id = m_bookmarkMenuBaseId + static_cast<int>(m_visibleBookmarks.size());
-            wxMenuItem* item = m_bookmarksMenu->Append(id, m_bookmarkStore->MakeBookmarkLabel(bookmark),
-                                                       bookmark.path.GetFullPath());
+            wxMenuItem* item =
+                m_bookmarksMenu->Append(id, m_bookmarkStore->MakeBookmarkLabel(bookmark), bookmark.path.GetFullPath());
             const wxArtID artId = kind == BookmarkStore::Kind::Directory ? wxART_FOLDER : wxART_NORMAL_FILE;
             item->SetBitmap(wxArtProvider::GetBitmap(artId, wxART_MENU));
             m_dynamicBookmarkMenuItems.push_back(item);
@@ -1122,8 +1141,7 @@ void MainFrame::UpdateBookmarkCommands() {
         if (kind == BookmarkStore::Kind::Directory) {
             command->SetItemLabel(bookmarked ? _("Remove Current Directory Bookmark\tCtrl+Shift+D")
                                              : _("Bookmark Current Directory\tCtrl+Shift+D"));
-            command->SetBitmap(
-                wxArtProvider::GetBitmap(bookmarked ? wxART_MINUS : wxART_PLUS, wxART_MENU));
+            command->SetBitmap(wxArtProvider::GetBitmap(bookmarked ? wxART_MINUS : wxART_PLUS, wxART_MENU));
         } else {
             command->SetItemLabel(bookmarked ? _("Remove Current Document Bookmark\tCtrl+D")
                                              : _("Bookmark Current Document\tCtrl+D"));
@@ -1245,8 +1263,7 @@ std::optional<wxFileName> MainFrame::HandleSelectOpenFile() {
             defaultDirectory = browsedDirectory.GetFullPath();
         }
     }
-    wxFileDialog dialog(this, "Open File", defaultDirectory, {}, kOpenFileWildcard,
-                        wxFD_OPEN | wxFD_FILE_MUST_EXIST);
+    wxFileDialog dialog(this, "Open File", defaultDirectory, {}, kOpenFileWildcard, wxFD_OPEN | wxFD_FILE_MUST_EXIST);
     if (dialog.ShowModal() != wxID_OK) {
         return std::nullopt;
     }

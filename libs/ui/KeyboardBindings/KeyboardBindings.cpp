@@ -5,6 +5,10 @@
 
 #include <utility>
 
+namespace {
+constexpr auto kTypeAheadTimeout = std::chrono::seconds(1);
+}
+
 KeyboardBindings::KeyboardBindings(wxWindow& window, std::vector<wxAcceleratorEntry> otherEntries)
     : m_window(window),
       m_originalTable(*window.GetAcceleratorTable()),
@@ -55,6 +59,37 @@ wxString KeyboardBindings::GetShortcutText(KeyboardOperation operation) const {
     }
     const wxAcceleratorEntry entry = GetPrimaryEntry(operation, it->second.id);
     return entry.IsOk() ? entry.ToString() : wxString{};
+}
+
+std::optional<wxString> KeyboardBindings::HandleTypeAheadKey(const wxKeyEvent& event) {
+#if wxMAJOR_VERSION > 3 || (wxMAJOR_VERSION == 3 && wxMINOR_VERSION > 3) || \
+    (wxMAJOR_VERSION == 3 && wxMINOR_VERSION == 3 && wxRELEASE_NUMBER >= 4)
+    const wxUniChar character = event.GetUnicodeChar();
+#else
+    const wxUniChar character = event.GetUnicodeKey();
+#endif
+    if (event.HasModifiers() || event.MetaDown() || character < WXK_SPACE ||
+        (character >= WXK_DELETE && character < 0xA0)) {
+        ResetTypeAhead();
+        return std::nullopt;
+    }
+
+    const auto now = std::chrono::steady_clock::now();
+    if (now - m_lastTypeAheadKey >= kTypeAheadTimeout) {
+        ResetTypeAhead();
+    }
+    // A standalone Space can have a native action. Within a prefix it's text.
+    if (character == WXK_SPACE && m_typeAheadPrefix.empty()) {
+        return std::nullopt;
+    }
+
+    m_typeAheadPrefix += character;
+    m_lastTypeAheadKey = now;
+    return m_typeAheadPrefix;
+}
+
+void KeyboardBindings::ResetTypeAhead() {
+    m_typeAheadPrefix.clear();
 }
 
 wxAcceleratorEntry KeyboardBindings::GetPrimaryEntry(KeyboardOperation operation, int id) const {

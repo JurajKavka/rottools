@@ -38,7 +38,8 @@ bool DirectoryScanner::IsScanning() const {
     return m_isScanning;
 }
 
-void DirectoryScanner::StartScan(const wxFileName& fileName, const ScanOptions& options, wxEvtHandler* eventTarget) {
+std::uint64_t DirectoryScanner::StartScan(const wxFileName& fileName, const ScanOptions& options,
+                                          wxEvtHandler* eventTarget) {
     CancelScan();
     if (m_workerThread.joinable()) {
         m_workerThread.join();
@@ -46,20 +47,22 @@ void DirectoryScanner::StartScan(const wxFileName& fileName, const ScanOptions& 
 
     m_stopRequested = false;
     m_isScanning = true;
+    const std::uint64_t requestId = ++m_lastRequestId;
 
     // Capture a raw `this` rather than extending our own lifetime via a shared_ptr.
     // The scanner is owned by its parent panel; ~DirectoryScanner (running on the
     // owner's thread) requests stop and joins this thread before we are destroyed,
     // so the worker can never end up destroying/joining itself.
-    m_workerThread = std::thread([this, fileName, options, eventTarget] {
-        ScanThreadLogic(fileName, options, eventTarget);
+    m_workerThread = std::thread([this, fileName, options, eventTarget, requestId] {
+        ScanThreadLogic(fileName, options, eventTarget, requestId);
     });
+    return requestId;
 }
 
 // The references point into the lambda's by-value captures, which stay alive
 // for the whole run of the worker thread.
 void DirectoryScanner::ScanThreadLogic(const wxFileName& fileName, const ScanOptions& options,
-                                       wxEvtHandler* eventTarget) {
+                                       wxEvtHandler* eventTarget, std::uint64_t requestId) {
     std::vector<FileEntry> results;
 
     // Convert the vector into an unordered_set right inside the thread for efficient O(1) matching
@@ -118,6 +121,7 @@ void DirectoryScanner::ScanThreadLogic(const wxFileName& fileName, const ScanOpt
         // Create the event
 
         DirectoryScannerEvent* event = new DirectoryScannerEvent(wxEVT_DIRECTORY_SCAN_COMPLETE, wxID_ANY);
+        event->requestId = requestId;
         event->files = std::move(results);
         event->currentDirectory = fileName;
 
