@@ -88,6 +88,7 @@ FileBrowserTreePanel::FileBrowserTreePanel(wxWindow* parent, Callbacks callbacks
     m_dataViewTreeCtrl1->Bind(wxEVT_SET_FOCUS, &FileBrowserTreePanel::HandleTreeFocus, this);
     m_dataViewTreeCtrl1->Bind(wxEVT_CHAR, &FileBrowserTreePanel::HandleTreeChar, this);
     const int openId = m_keyboardBindings.RegisterEvent(KeyboardOperation::OpenItem);
+    const int openParentId = m_keyboardBindings.RegisterEvent(KeyboardOperation::OpenParent);
     const int renameId = m_keyboardBindings.RegisterEvent(KeyboardOperation::RenameFile);
     const int trashId = m_keyboardBindings.RegisterEvent(KeyboardOperation::MoveToTrash);
     const int permanentDeleteId = m_keyboardBindings.RegisterEvent(KeyboardOperation::PermanentlyDelete);
@@ -95,6 +96,7 @@ FileBrowserTreePanel::FileBrowserTreePanel(wxWindow* parent, Callbacks callbacks
     m_keyboardBindings.RegisterEvent(KeyboardOperation::Copy);
     m_keyboardBindings.RegisterEvent(KeyboardOperation::Paste);
     m_dataViewTreeCtrl1->Bind(wxEVT_MENU, &FileBrowserTreePanel::HandleKeyboardOpen, this, openId);
+    m_dataViewTreeCtrl1->Bind(wxEVT_MENU, &FileBrowserTreePanel::HandleOpenParentCommand, this, openParentId);
     m_dataViewTreeCtrl1->Bind(wxEVT_MENU, &FileBrowserTreePanel::HandleRenameCommand, this, renameId);
     m_dataViewTreeCtrl1->Bind(wxEVT_MENU, &FileBrowserTreePanel::HandleTrashCommand, this, trashId);
     m_dataViewTreeCtrl1->Bind(wxEVT_MENU, &FileBrowserTreePanel::HandlePermanentDeleteCommand, this, permanentDeleteId);
@@ -397,6 +399,17 @@ void FileBrowserTreePanel::HandleKeyboardOpen(wxCommandEvent&) {
     const wxFileName path = GetFocusedSelectionPath();
     if (path.IsOk()) {
         OpenPath(path);
+    }
+}
+
+void FileBrowserTreePanel::HandleOpenParentCommand(wxCommandEvent&) {
+    if (!HasFindFocus() || !IsSameFilePath(m_listedDirectory, m_currentPath)) {
+        return;
+    }
+    if (m_currentPath.IsOk() && m_currentPath.GetDirCount() > 0) {
+        wxFileName parentPath = m_currentPath;
+        parentPath.RemoveLastDir();
+        OpenPath(parentPath);
     }
 }
 

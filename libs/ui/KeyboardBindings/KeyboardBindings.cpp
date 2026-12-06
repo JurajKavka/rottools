@@ -23,6 +23,7 @@ int KeyboardBindings::RegisterEvent(KeyboardOperation operation) {
     int id = wxID_NONE;
     switch (operation) {
         case KeyboardOperation::OpenItem: id = m_commandIds.open; break;
+        case KeyboardOperation::OpenParent: id = m_commandIds.openParent; break;
         case KeyboardOperation::RenameFile: id = m_commandIds.rename; break;
         case KeyboardOperation::MoveToTrash: id = m_commandIds.trash; break;
         case KeyboardOperation::PermanentlyDelete: id = m_commandIds.permanentDelete; break;
@@ -99,6 +100,8 @@ wxAcceleratorEntry KeyboardBindings::GetPrimaryEntry(KeyboardOperation operation
                 return {wxACCEL_NORMAL, WXK_RETURN, id};
             }
             return {};
+        case KeyboardOperation::OpenParent:
+            return {wxACCEL_NORMAL, WXK_BACK, id};
         case KeyboardOperation::RenameFile:
             return {wxACCEL_NORMAL,
                     m_isMac && m_fileBrowserkeyboardLayout == FileBrowserKeyboardLayout::MacOsStyle ? WXK_RETURN

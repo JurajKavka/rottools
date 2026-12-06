@@ -8,7 +8,7 @@
 #include <optional>
 #include <vector>
 
-enum class KeyboardOperation { OpenItem, RenameFile, MoveToTrash, PermanentlyDelete, Cut, Copy, Paste };
+enum class KeyboardOperation { OpenItem, OpenParent, RenameFile, MoveToTrash, PermanentlyDelete, Cut, Copy, Paste };
 enum class FileBrowserKeyboardLayout { MacOsStyle, LinuxStyle };
 
 // Owns the accelerator table of a window for its lifetime. The window must
@@ -41,6 +41,7 @@ class KeyboardBindings {
 
     struct CommandIds {
         wxWindowIDRef open{wxWindow::NewControlId()};
+        wxWindowIDRef openParent{wxWindow::NewControlId()};
         wxWindowIDRef rename{wxWindow::NewControlId()};
         wxWindowIDRef trash{wxWindow::NewControlId()};
         wxWindowIDRef permanentDelete{wxWindow::NewControlId()};
