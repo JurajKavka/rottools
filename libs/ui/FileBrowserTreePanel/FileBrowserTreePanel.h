@@ -191,6 +191,7 @@ class FileBrowserTreePanel : public FileBrowserTreePanelWx {
     void SelectSearchMatch(const wxDataViewItem& item);
     /// Resolves a file-browser row, including "..", to its filesystem path.
     [[nodiscard]] wxFileName ResolveItemPath(const wxDataViewItem& item) const;
+    [[nodiscard]] bool IsItemCut(const wxDataViewItem& item) const;
     [[nodiscard]] wxFileName GetFocusedSelectionPath() const;
     void OpenPath(const wxFileName& path);
     void CopyPath(const wxFileName& path);
@@ -226,6 +227,7 @@ class FileBrowserTreePanel : public FileBrowserTreePanelWx {
     void HandleCutCommand(wxCommandEvent& event);
     void HandleCopyCommand(wxCommandEvent& event);
     void HandlePasteCommand(wxCommandEvent& event);
+    void HandleCancelCommand(wxCommandEvent& event);
     void HandleUpdateCutCommand(wxUpdateUIEvent& event);
     void HandleUpdateCopyCommand(wxUpdateUIEvent& event);
     void HandleUpdatePasteCommand(wxUpdateUIEvent& event);

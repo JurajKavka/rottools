@@ -79,7 +79,8 @@ FileBrowserTreePanel::FileBrowserTreePanel(wxWindow* parent, Callbacks callbacks
       m_callbacks(std::move(callbacks)),
       m_keyboardBindings(*m_dataViewTreeCtrl1) {
     wxObjectDataPtr<FileBrowserTreeStore> fileBrowserTreeStore(
-        new FileBrowserTreeStore(std::bind_front(&FileBrowserTreePanel::HandleNameEdited, this)));
+        new FileBrowserTreeStore(std::bind_front(&FileBrowserTreePanel::HandleNameEdited, this),
+                                 std::bind_front(&FileBrowserTreePanel::IsItemCut, this)));
     m_dataViewTreeCtrl1->AssociateModel(fileBrowserTreeStore.get());
 
     Bind(wxEVT_DIRECTORY_SCAN_COMPLETE, &FileBrowserTreePanel::HandleDirectoryScanComplete, this);
@@ -97,6 +98,7 @@ FileBrowserTreePanel::FileBrowserTreePanel(wxWindow* parent, Callbacks callbacks
     m_keyboardBindings.RegisterEvent(KeyboardOperation::Cut);
     m_keyboardBindings.RegisterEvent(KeyboardOperation::Copy);
     m_keyboardBindings.RegisterEvent(KeyboardOperation::Paste);
+    m_keyboardBindings.RegisterEvent(KeyboardOperation::Cancel);
     m_dataViewTreeCtrl1->Bind(wxEVT_MENU, &FileBrowserTreePanel::HandleKeyboardOpen, this, openId);
     m_dataViewTreeCtrl1->Bind(wxEVT_MENU, &FileBrowserTreePanel::HandleOpenParentCommand, this, openParentId);
     m_dataViewTreeCtrl1->Bind(wxEVT_MENU, &FileBrowserTreePanel::HandleRenameCommand, this, renameId);
@@ -105,6 +107,7 @@ FileBrowserTreePanel::FileBrowserTreePanel(wxWindow* parent, Callbacks callbacks
     m_dataViewTreeCtrl1->Bind(wxEVT_MENU, &FileBrowserTreePanel::HandleCutCommand, this, wxID_CUT);
     m_dataViewTreeCtrl1->Bind(wxEVT_MENU, &FileBrowserTreePanel::HandleCopyCommand, this, wxID_COPY);
     m_dataViewTreeCtrl1->Bind(wxEVT_MENU, &FileBrowserTreePanel::HandlePasteCommand, this, wxID_PASTE);
+    m_dataViewTreeCtrl1->Bind(wxEVT_MENU, &FileBrowserTreePanel::HandleCancelCommand, this, wxID_CANCEL);
     m_dataViewTreeCtrl1->Bind(wxEVT_UPDATE_UI, &FileBrowserTreePanel::HandleUpdateCutCommand, this, wxID_CUT);
     m_dataViewTreeCtrl1->Bind(wxEVT_UPDATE_UI, &FileBrowserTreePanel::HandleUpdateCopyCommand, this, wxID_COPY);
     m_dataViewTreeCtrl1->Bind(wxEVT_UPDATE_UI, &FileBrowserTreePanel::HandleUpdatePasteCommand, this, wxID_PASTE);
@@ -511,6 +514,20 @@ void FileBrowserTreePanel::SetClipboardPaths(const std::vector<DeletePrompt>& pa
     std::transform(paths.begin(), paths.end(), std::back_inserter(files),
                    [](const DeletePrompt& path) { return path.path; });
     FileManagerClipboard::Set(files, operation);
+    m_dataViewTreeCtrl1->Refresh();
+}
+
+bool FileBrowserTreePanel::IsItemCut(const wxDataViewItem& item) const {
+    const auto clipboard = FileManagerClipboard::GetFiles();
+    if (!clipboard || clipboard->operation != FileManagerClipboard::Operation::Cut) {
+        return false;
+    }
+    const wxFileName itemPath = ResolveItemPath(item);
+    if (!itemPath.IsOk()) {
+        return false;
+    }
+    return std::any_of(clipboard->files.begin(), clipboard->files.end(),
+                       [&itemPath](const wxFileName& cutPath) { return IsSameFilePath(itemPath, cutPath); });
 }
 
 bool FileBrowserTreePanel::CanCut() const {
@@ -550,6 +567,16 @@ void FileBrowserTreePanel::HandleCopyCommand(wxCommandEvent& event) {
 
 void FileBrowserTreePanel::HandlePasteCommand(wxCommandEvent& event) {
     Paste();
+}
+
+void FileBrowserTreePanel::HandleCancelCommand(wxCommandEvent& event) {
+    const auto clipboard = FileManagerClipboard::GetFiles();
+    if (clipboard && clipboard->operation == FileManagerClipboard::Operation::Cut) {
+        FileManagerClipboard::KeepFiles({});
+        m_dataViewTreeCtrl1->Refresh();
+        return;
+    }
+    event.Skip();
 }
 
 void FileBrowserTreePanel::HandleUpdateCutCommand(wxUpdateUIEvent& event) {
