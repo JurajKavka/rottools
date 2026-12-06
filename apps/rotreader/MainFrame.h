@@ -113,6 +113,9 @@ class MainFrame : public MainFrameWx {
     void PopulateFileBrowserKeyboardLayoutMenu();
     void SetFileBrowserKeyboardLayout(bool macOsStyle);
     void HandleFileBrowserKeyboardLayout(wxCommandEvent& event);
+    void PopulateDefaultFileBrowserDirectoryMenu();
+    void HandleChooseDefaultFileBrowserDirectory(wxCommandEvent& event);
+    void HandleResetDefaultFileBrowserDirectory(wxCommandEvent& event);
     void HandleCopyEnglishReviewPromptMenuItemClick(wxCommandEvent& event);
     void HandleUpdateCopyEnglishReviewPromptMenuItem(wxUpdateUIEvent& event);
     void HandleAboutMenuItemClick(wxCommandEvent& event);

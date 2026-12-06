@@ -8,6 +8,7 @@
 namespace {
 constexpr auto kEditorFontSetting = "/editor/font";
 constexpr auto kFileBrowserKeyboardLayoutSetting = "/fileBrowser/keyboardLayout";
+constexpr auto kFileBrowserDefaultDirectorySetting = "/fileBrowser/defaultDirectory";
 constexpr auto kBookmarksGroup = "/bookmarks";
 
 class ScopedConfigPath final {
@@ -67,6 +68,38 @@ void SaveMacOsStyleFileBrowserKeys(bool macOsStyle) {
     if (config->Write(kFileBrowserKeyboardLayoutSetting, wxString(macOsStyle ? "macOs" : "windows"))) {
         config->Flush();
     }
+}
+
+wxFileName LoadDefaultFileBrowserDirectory() {
+    wxString path;
+    if (!wxConfigBase::Get()->Read(kFileBrowserDefaultDirectorySetting, &path) || path.empty()) {
+        return {};
+    }
+
+    return wxFileName::DirName(path);
+}
+
+void SaveDefaultFileBrowserDirectory(const wxFileName& directory) {
+    wxConfigBase* config = wxConfigBase::Get();
+    if (!directory.IsOk() || directory.GetFullPath().empty()) {
+        if (config->HasEntry(kFileBrowserDefaultDirectorySetting)) {
+            config->DeleteEntry(kFileBrowserDefaultDirectorySetting);
+            config->Flush();
+        }
+        return;
+    }
+
+    if (config->Write(kFileBrowserDefaultDirectorySetting, directory.GetFullPath())) {
+        config->Flush();
+    }
+}
+
+wxFileName ResolveDefaultFileBrowserDirectory() {
+    wxFileName directory = LoadDefaultFileBrowserDirectory();
+    if (!directory.IsOk() || !directory.DirExists()) {
+        directory.AssignHomeDir();
+    }
+    return directory;
 }
 
 std::vector<Bookmark> LoadBookmarks() {
