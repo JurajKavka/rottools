@@ -46,8 +46,8 @@ class FileBrowserTreePanelFrame : public wxFrame {
 
     void HandleCreateFolderError(const FileBrowserTreePanel::CreateFolderError& error) {
         const wxString detail = wxString::FromUTF8(error.error.message().c_str());
-        const wxString message = wxString::Format(_("Could not create folder \"%s\": %s"), error.name.c_str(),
-                                                  detail.c_str());
+        const wxString message =
+            wxString::Format(_("Could not create folder \"%s\": %s"), error.name.c_str(), detail.c_str());
         wxMessageBox(message, _("New Folder"), wxOK | wxICON_ERROR, this);
     }
 
@@ -72,10 +72,10 @@ class FileBrowserTreePanelFrame : public wxFrame {
         if (paths.size() == 1) {
             const auto& path = paths.front();
             const wxString name = path.isDirectory ? GetLastDirectoryName(path.path) : path.path.GetFullName();
-            message = path.isDirectory
-                          ? wxString::Format(_("Permanently delete the folder \"%s\" and all its contents?"),
-                                             name.c_str())
-                          : wxString::Format(_("Permanently delete the file \"%s\"?"), name.c_str());
+            message =
+                path.isDirectory
+                    ? wxString::Format(_("Permanently delete the folder \"%s\" and all its contents?"), name.c_str())
+                    : wxString::Format(_("Permanently delete the file \"%s\"?"), name.c_str());
             message += _("\n\nThis action cannot be undone.");
         } else {
             message = wxString::Format(_("Permanently delete %zu selected items and all folder contents?"
@@ -109,7 +109,7 @@ class FileBrowserTreePanelFrame : public wxFrame {
     void HandleRenameError(const FileBrowserTreePanel::RenameError& error) {
         const wxString detail = wxString::FromUTF8(error.error.message().c_str());
         const wxString message = wxString::Format(_("Could not rename \"%s\" to \"%s\": %s"), error.oldName.c_str(),
-                                                 error.newName.c_str(), detail.c_str());
+                                                  error.newName.c_str(), detail.c_str());
         wxMessageBox(message, _("Rename"), wxOK | wxICON_ERROR, this);
     }
 
@@ -131,10 +131,10 @@ class FileBrowserTreePanelFrame : public wxFrame {
             const auto& error = errors.front();
             const wxString name = error.isDirectory ? GetLastDirectoryName(error.path) : error.path.GetFullName();
             const wxString detail = wxString::FromUTF8(error.error.message().c_str());
-            message = trash ? wxString::Format(_("Could not move \"%s\" to %s: %s"), name.c_str(),
-                                               trashName.c_str(), detail.c_str())
-                            : wxString::Format(_("Could not completely delete \"%s\": %s"), name.c_str(),
-                                               detail.c_str());
+            message = trash
+                          ? wxString::Format(_("Could not move \"%s\" to %s: %s"), name.c_str(), trashName.c_str(),
+                                             detail.c_str())
+                          : wxString::Format(_("Could not completely delete \"%s\": %s"), name.c_str(), detail.c_str());
         } else {
             message = trash ? wxString::Format(_("Could not move %zu items to %s:"), errors.size(), trashName.c_str())
                             : wxString::Format(_("Could not completely delete %zu items:"), errors.size());

@@ -1,10 +1,10 @@
-#include "KeyboardBindings.h"
-
 #include <wx/app.h>
 #include <wx/frame.h>
 #include <wx/sizer.h>
 #include <wx/stattext.h>
 #include <wx/textctrl.h>
+
+#include "KeyboardBindings.h"
 
 class KeyboardBindingsFrame : public wxFrame {
    public:
@@ -32,8 +32,12 @@ class KeyboardBindingsFrame : public wxFrame {
     }
 
    private:
-    void HandleFirstRename(wxCommandEvent&) { m_status->SetLabel("First control received RenameFile"); }
-    void HandleSecondRename(wxCommandEvent&) { m_status->SetLabel("Second control received RenameFile"); }
+    void HandleFirstRename(wxCommandEvent&) {
+        m_status->SetLabel("First control received RenameFile");
+    }
+    void HandleSecondRename(wxCommandEvent&) {
+        m_status->SetLabel("Second control received RenameFile");
+    }
 
     wxTextCtrl* m_firstControl;
     wxTextCtrl* m_secondControl;
