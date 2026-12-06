@@ -392,8 +392,45 @@ void MainFrame::ShowFindDialog(bool replace) {
         return;
     }
 
+    switch (*target) {
+        case SearchTarget::FileBrowser:
+            ShowFileBrowserFindDialog();
+            break;
+        case SearchTarget::MarkdownEditor:
+            ShowMarkdownEditorFindDialog(replace);
+            break;
+        case SearchTarget::MarkdownPreview:
+            ShowMarkdownPreviewFindDialog();
+            break;
+    }
+}
+
+void MainFrame::ShowFileBrowserFindDialog() {
+    OpenFindDialog(SearchTarget::FileBrowser, false, m_browserFindData, _("Find in File Browser"));
+}
+
+void MainFrame::ShowMarkdownEditorFindDialog(bool replace) {
+    const wxString selection = m_markdownEditorPanel->GetSelectedText();
+    if (!selection.IsEmpty() && selection.length() <= kMaximumSearchSeedLength && selection.Find('\n') == wxNOT_FOUND &&
+        selection.Find('\r') == wxNOT_FOUND) {
+        m_findData.SetFindString(selection);
+    }
+    OpenFindDialog(SearchTarget::MarkdownEditor, replace, m_findData,
+                   replace ? _("Replace in Markdown") : _("Find in Markdown"));
+}
+
+void MainFrame::ShowMarkdownPreviewFindDialog() {
+    const wxString selection = m_markdownPreviewPanel->GetSelectedText();
+    if (!selection.IsEmpty() && selection.length() <= kMaximumSearchSeedLength && selection.Find('\n') == wxNOT_FOUND &&
+        selection.Find('\r') == wxNOT_FOUND) {
+        m_findData.SetFindString(selection);
+    }
+    OpenFindDialog(SearchTarget::MarkdownPreview, false, m_findData, _("Find in Preview"));
+}
+
+void MainFrame::OpenFindDialog(SearchTarget target, bool replace, wxFindReplaceData& findData, const wxString& title) {
     if (m_findDialog != nullptr) {
-        if (*target == m_searchTarget && replace == m_findDialogIsReplace) {
+        if (target == m_searchTarget && replace == m_findDialogIsReplace) {
             m_findDialog->Raise();
             m_findDialog->SetFocus();
             return;
@@ -406,26 +443,9 @@ void MainFrame::ShowFindDialog(bool replace) {
         m_findDialog = nullptr;
     }
 
-    m_searchTarget = *target;
+    m_searchTarget = target;
     m_findDialogIsReplace = replace;
-
-    wxString title;
-    wxFindReplaceData* findData = &m_findData;
-    if (m_searchTarget == SearchTarget::FileBrowser) {
-        title = _("Find in File Browser");
-        findData = &m_browserFindData;
-    } else {
-        const bool inEditor = m_searchTarget == SearchTarget::MarkdownEditor;
-        const wxString selection =
-            inEditor ? m_markdownEditorPanel->GetSelectedText() : m_markdownPreviewPanel->GetSelectedText();
-        if (!selection.IsEmpty() && selection.length() <= kMaximumSearchSeedLength &&
-            selection.Find('\n') == wxNOT_FOUND && selection.Find('\r') == wxNOT_FOUND) {
-            m_findData.SetFindString(selection);
-        }
-        title = inEditor ? _("Find in Markdown") : _("Find in Preview");
-    }
-    m_findDialog = new wxFindReplaceDialog(this, findData, replace ? _("Replace in Markdown") : title,
-                                           replace ? wxFR_REPLACEDIALOG : 0);
+    m_findDialog = new wxFindReplaceDialog(this, &findData, title, replace ? wxFR_REPLACEDIALOG : 0);
     m_findDialog->Show();
 
     const int margin = FromDIP(kFindDialogMarginDip);

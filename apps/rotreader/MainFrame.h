@@ -90,6 +90,10 @@ class MainFrame : public MainFrameWx {
     void HandleFindDialogClose(wxFindDialogEvent& event);
     [[nodiscard]] std::optional<SearchTarget> GetFocusedSearchTarget() const;
     void ShowFindDialog(bool replace);
+    void ShowFileBrowserFindDialog();
+    void ShowMarkdownEditorFindDialog(bool replace);
+    void ShowMarkdownPreviewFindDialog();
+    void OpenFindDialog(SearchTarget target, bool replace, wxFindReplaceData& findData, const wxString& title);
     void HandleUpdateUndoMenuItem(wxUpdateUIEvent& event);
     void HandleUpdateRedoMenuItem(wxUpdateUIEvent& event);
     void HandleUpdateCopyMenuItem(wxUpdateUIEvent& event);
