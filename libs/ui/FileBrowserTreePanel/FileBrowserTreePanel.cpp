@@ -211,9 +211,12 @@ void FileBrowserTreePanel::UpdateTree(const std::vector<FileEntry>& entries) {
 
     wxDataViewItem root;
 
-    m_dataViewTreeCtrl1->AppendItem(root, "..", kFolderIconIndex);
+    const wxDataViewItem parentItem = m_dataViewTreeCtrl1->AppendItem(root, "..", kFolderIconIndex);
 
     wxDataViewItemArray selections;
+    if (m_requestedSelection && m_requestedSelection->name == ".." && parentItem.IsOk()) {
+        selections.Add(parentItem);
+    }
     for (const auto& entry : sortedData) {
         const wxString name = entry.name;
         int iconIndex = kDefaultFileIconIndex;
@@ -493,6 +496,9 @@ void FileBrowserTreePanel::OpenPath(const wxFileName& path) {
             if (IsSameFilePath(parent, path)) {
                 selection = RequestedSelection{.name = GetLastDirectoryName(m_listedDirectory), .directoryOnly = true};
             }
+        }
+        if (!selection) {
+            selection = RequestedSelection{.name = "..", .directoryOnly = true};
         }
         ListDirectory(path, ScrollBehavior::ResetToTop, std::move(selection));
     }
