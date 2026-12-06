@@ -155,6 +155,7 @@ MainFrame::MainFrame(wxWindow* parent, const wxFileName& initialDirectory) : Mai
          .onRenameError = std::bind_front(&MainFrame::HandleFileTreeBrowserRenameError, this)},
         {{_("Markdown"), {"md", "markdown"}}, {_("All files"), {FileBrowserTreePanel::kFilterAllFiles}}});
     PopulateFileBrowserKeyboardLayoutMenu();
+    PopulateDefaultFileBrowserDirectoryMenu();
     Bind(wxEVT_UPDATE_UI, &FileBrowserTreePanel::HandleUpdateOpenMenuItem, m_fileBrowserPanel, wxID_OPEN);
 
     m_rightSplitter =
@@ -198,7 +199,7 @@ MainFrame::MainFrame(wxWindow* parent, const wxFileName& initialDirectory) : Mai
 
     wxFileName directoryToList = initialDirectory;
     if (!directoryToList.IsOk() || !directoryToList.DirExists()) {
-        directoryToList.AssignHomeDir();
+        directoryToList = rottools::ResolveDefaultFileBrowserDirectory();
     }
     m_fileBrowserPanel->ListDir(directoryToList);
 
@@ -604,6 +605,28 @@ void MainFrame::HandleFileBrowserKeyboardLayout(wxCommandEvent& event) {
     }
 }
 
+void MainFrame::PopulateDefaultFileBrowserDirectoryMenu() {
+    auto* dirMenu = new wxMenu;
+    auto* chooseItem = dirMenu->Append(wxID_ANY, _("Choose Directory..."));
+    auto* resetItem = dirMenu->Append(wxID_ANY, _("Reset to Home Directory"));
+    m_settingsMenu->AppendSubMenu(dirMenu, _("Default File Browser Directory"));
+    Bind(wxEVT_MENU, &MainFrame::HandleChooseDefaultFileBrowserDirectory, this, chooseItem->GetId());
+    Bind(wxEVT_MENU, &MainFrame::HandleResetDefaultFileBrowserDirectory, this, resetItem->GetId());
+}
+
+void MainFrame::HandleChooseDefaultFileBrowserDirectory(wxCommandEvent& event) {
+    wxDirDialog dialog(this, _("Choose Default File Browser Directory"),
+                       rottools::ResolveDefaultFileBrowserDirectory().GetFullPath(),
+                       wxDD_DEFAULT_STYLE | wxDD_DIR_MUST_EXIST);
+    if (dialog.ShowModal() == wxID_OK) {
+        rottools::SaveDefaultFileBrowserDirectory(wxFileName::DirName(dialog.GetPath()));
+    }
+}
+
+void MainFrame::HandleResetDefaultFileBrowserDirectory(wxCommandEvent& event) {
+    rottools::SaveDefaultFileBrowserDirectory(wxFileName{});
+}
+
 void MainFrame::HandleFontMenuItemClick(wxCommandEvent& event) {
     const bool editorHadFocus = ContainsFocus(m_markdownEditorPanel);
     wxFontData fontData;
@@ -822,9 +845,7 @@ void MainFrame::HandleCsvError(const wxString& title, const wxString& text, cons
 }
 
 void MainFrame::HandleFileTreeBrowserHomeRequested() {
-    wxFileName homeDirectory;
-    homeDirectory.AssignHomeDir();
-    m_fileBrowserPanel->ListDir(homeDirectory);
+    m_fileBrowserPanel->ListDir(rottools::ResolveDefaultFileBrowserDirectory());
 }
 
 void MainFrame::HandleFileTreeBrowserCloseRequested() {

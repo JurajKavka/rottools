@@ -124,6 +124,7 @@ MainFrame::MainFrame(wxWindow* parent, const wxFileName& initialDirectory) : Mai
          {_("All files"), {FileBrowserTreePanel::kFilterAllFiles}}});
 
     PopulateFileBrowserKeyboardLayoutMenu();
+    PopulateDefaultFileBrowserDirectoryMenu();
 
     Bind(wxEVT_UPDATE_UI, &FileBrowserTreePanel::HandleUpdateOpenMenuItem, m_fileBrowserPanel, wxID_OPEN);
     m_textEditorPanel = new TextEditorPanel(m_mainSplitter);
@@ -141,7 +142,7 @@ MainFrame::MainFrame(wxWindow* parent, const wxFileName& initialDirectory) : Mai
 
     wxFileName directory = initialDirectory;
     if (!directory.IsOk() || !directory.DirExists()) {
-        directory.AssignHomeDir();
+        directory = rottools::ResolveDefaultFileBrowserDirectory();
     }
     m_fileBrowserPanel->ListDir(directory);
 
@@ -535,9 +536,7 @@ void MainFrame::HandleToggleFileBrowserMenuItemClick(wxCommandEvent& event) {
 }
 
 void MainFrame::HandleFileBrowserHomeRequested() {
-    wxFileName homeDirectory;
-    homeDirectory.AssignHomeDir();
-    m_fileBrowserPanel->ListDir(homeDirectory);
+    m_fileBrowserPanel->ListDir(rottools::ResolveDefaultFileBrowserDirectory());
 }
 
 void MainFrame::HandleFileBrowserCloseRequested() {
@@ -804,6 +803,28 @@ void MainFrame::HandleFileBrowserKeyboardLayout(wxCommandEvent& event) {
             frame->SetFileBrowserKeyboardLayout(macOsStyle);
         }
     }
+}
+
+void MainFrame::PopulateDefaultFileBrowserDirectoryMenu() {
+    auto* dirMenu = new wxMenu;
+    auto* chooseItem = dirMenu->Append(wxID_ANY, _("Choose Directory..."));
+    auto* resetItem = dirMenu->Append(wxID_ANY, _("Reset to Home Directory"));
+    m_settingsMenu->AppendSubMenu(dirMenu, _("Default File Browser Directory"));
+    Bind(wxEVT_MENU, &MainFrame::HandleChooseDefaultFileBrowserDirectory, this, chooseItem->GetId());
+    Bind(wxEVT_MENU, &MainFrame::HandleResetDefaultFileBrowserDirectory, this, resetItem->GetId());
+}
+
+void MainFrame::HandleChooseDefaultFileBrowserDirectory(wxCommandEvent& event) {
+    wxDirDialog dialog(this, _("Choose Default File Browser Directory"),
+                       rottools::ResolveDefaultFileBrowserDirectory().GetFullPath(),
+                       wxDD_DEFAULT_STYLE | wxDD_DIR_MUST_EXIST);
+    if (dialog.ShowModal() == wxID_OK) {
+        rottools::SaveDefaultFileBrowserDirectory(wxFileName::DirName(dialog.GetPath()));
+    }
+}
+
+void MainFrame::HandleResetDefaultFileBrowserDirectory(wxCommandEvent& event) {
+    rottools::SaveDefaultFileBrowserDirectory(wxFileName{});
 }
 
 void MainFrame::HandleFontMenuItemClick(wxCommandEvent& event) {

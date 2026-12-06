@@ -29,6 +29,15 @@ void SaveEditorFont(const wxFont& font);
 [[nodiscard]] bool LoadMacOsStyleFileBrowserKeys();
 void SaveMacOsStyleFileBrowserKeys(bool macOsStyle);
 
+/** Load the configured default file browser directory, or an invalid wxFileName if unset. */
+[[nodiscard]] wxFileName LoadDefaultFileBrowserDirectory();
+
+/** Persist the default file browser directory, or clear it when invalid/empty. */
+void SaveDefaultFileBrowserDirectory(const wxFileName& directory);
+
+/** Return the configured default file browser directory if it exists, otherwise the user's home directory. */
+[[nodiscard]] wxFileName ResolveDefaultFileBrowserDirectory();
+
 /** Load path bookmarks from the current application's settings store. */
 [[nodiscard]] std::vector<Bookmark> LoadBookmarks();
 

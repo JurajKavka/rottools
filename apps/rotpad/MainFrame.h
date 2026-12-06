@@ -103,6 +103,9 @@ class MainFrame final : public MainFrameWx {
     void PopulateFileBrowserKeyboardLayoutMenu();
     void SetFileBrowserKeyboardLayout(bool macOsStyle);
     void HandleFileBrowserKeyboardLayout(wxCommandEvent& event);
+    void PopulateDefaultFileBrowserDirectoryMenu();
+    void HandleChooseDefaultFileBrowserDirectory(wxCommandEvent& event);
+    void HandleResetDefaultFileBrowserDirectory(wxCommandEvent& event);
     bool SaveTextFile(const wxFileName& filePath, bool recreationConfirmed = false);
 
    public:
