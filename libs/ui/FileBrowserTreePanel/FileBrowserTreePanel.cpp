@@ -112,18 +112,13 @@ FileBrowserTreePanel::FileBrowserTreePanel(wxWindow* parent, Callbacks callbacks
     // Use the first supplied file type for the initial scan.
     ApplySelectedFileType();
 
-    // 2. Create an Image List (16x16 is the standard size for tree nodes)
-    // The 'true' parameter means it supports transparency (alpha channels)
-    wxImageList* imageList = new wxImageList(16, 16, true);
-
-    // 3. Add the custom folder and file artwork in TreeIconIndex order.
-    imageList->Add(rottools::ui::icons::Folder());
-    imageList->Add(rottools::ui::icons::MarkdownFile());
-    imageList->Add(rottools::ui::icons::DefaultFile());
-
-    // 4. Assign the image list to your tree control
-    // 'AssignImageList' tells the tree to take ownership, so you don't need to 'delete' it later
-    m_dataViewTreeCtrl1->AssignImageList(imageList);
+    // 2. Add the custom folder and file artwork in TreeIconIndex order using wxBitmapBundle
+    // so wxWidgets rasterizes the SVGs at the display's native DPI scale.
+    wxVector<wxBitmapBundle> images;
+    images.push_back(rottools::ui::icons::Folder());
+    images.push_back(rottools::ui::icons::MarkdownFile());
+    images.push_back(rottools::ui::icons::DefaultFile());
+    m_dataViewTreeCtrl1->SetImages(images);
 }
 
 FileBrowserTreePanel::~FileBrowserTreePanel() {
