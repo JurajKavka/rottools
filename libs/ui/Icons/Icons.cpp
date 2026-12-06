@@ -15,34 +15,37 @@ wxSize GetWxSize(Size size) {
     return {dimension, dimension};
 }
 
-wxBitmap MakeBitmap(const char* svg, Size size, const wxArtID& fallbackId, const wxArtClient& fallbackClient) {
+wxBitmapBundle MakeBitmapBundle(const char* svg, Size size, const wxArtID& fallbackId,
+                                const wxArtClient& fallbackClient) {
     const wxSize bitmapSize = GetWxSize(size);
 #ifdef wxHAS_SVG
     if (svg != nullptr && svg[0] != '\0') {
-        const wxBitmap bitmap = wxBitmapBundle::FromSVG(svg, bitmapSize).GetBitmap(bitmapSize);
-        if (bitmap.IsOk()) {
-            return bitmap;
+        const wxBitmapBundle bundle = wxBitmapBundle::FromSVG(svg, bitmapSize);
+        if (bundle.IsOk()) {
+            return bundle;
         }
     }
 #endif
-    return wxArtProvider::GetBitmap(fallbackId, fallbackClient, bitmapSize);
+    return wxArtProvider::GetBitmapBundle(fallbackId, fallbackClient, bitmapSize);
 }
 
 }  // namespace
 
-wxBitmap DefaultFile(Size size) {
-    static const wxBitmap bitmap = MakeBitmap(detail::kDefaultFileSvg, size, wxART_NORMAL_FILE, wxART_OTHER);
-    return bitmap;
+wxBitmapBundle DefaultFile(Size size) {
+    static const wxBitmapBundle bundle =
+        MakeBitmapBundle(detail::kDefaultFileSvg, size, wxART_NORMAL_FILE, wxART_OTHER);
+    return bundle;
 }
 
-wxBitmap MarkdownFile(Size size) {
-    static const wxBitmap bitmap = MakeBitmap(detail::kMarkdownFileSvg, size, wxART_NORMAL_FILE, wxART_OTHER);
-    return bitmap;
+wxBitmapBundle MarkdownFile(Size size) {
+    static const wxBitmapBundle bundle =
+        MakeBitmapBundle(detail::kMarkdownFileSvg, size, wxART_NORMAL_FILE, wxART_OTHER);
+    return bundle;
 }
 
-wxBitmap Folder(Size size) {
-    static const wxBitmap bitmap = MakeBitmap(detail::kFolderSvg, size, wxART_FOLDER, wxART_OTHER);
-    return bitmap;
+wxBitmapBundle Folder(Size size) {
+    static const wxBitmapBundle bundle = MakeBitmapBundle(detail::kFolderSvg, size, wxART_FOLDER, wxART_OTHER);
+    return bundle;
 }
 
 }  // namespace rottools::ui::icons

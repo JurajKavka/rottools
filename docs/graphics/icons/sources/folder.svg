@@ -4,16 +4,18 @@
    height="1480"
    viewBox="0 0 1180 1480"
    version="1.1"
-   id="rottools-ui-folder-source"
-   inkscape:version="1.3.2 (091e20e, 2023-11-25)"
-   sodipodi:docname="folder.svg"
+   id="rottools-ui-icon-template"
+   sodipodi0:docname="icon-template.svg"
+   inkscape:version="1.4.4 (dcaf3e7, 2026-05-05)"
+   sodipodi:docname="folder-2.svg"
    xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
    xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
    xmlns:xlink="http://www.w3.org/1999/xlink"
    xmlns="http://www.w3.org/2000/svg"
-   xmlns:svg="http://www.w3.org/2000/svg">
+   xmlns:svg="http://www.w3.org/2000/svg"
+   xmlns:sodipodi0="http://sodipodi.sourceforge.net/DTD/sodipodi-0.0.dtd">
   <sodipodi:namedview
-     id="namedview76"
+     id="namedview92"
      pagecolor="#ffffff"
      bordercolor="#000000"
      borderopacity="0.25"
@@ -21,42 +23,40 @@
      inkscape:pageopacity="0.0"
      inkscape:pagecheckerboard="0"
      inkscape:deskcolor="#d1d1d1"
-     inkscape:zoom="1.4127079"
-     inkscape:cx="408.08152"
-     inkscape:cy="381.89069"
-     inkscape:window-width="1920"
-     inkscape:window-height="968"
-     inkscape:window-x="1"
-     inkscape:window-y="30"
-     inkscape:window-maximized="0"
-     inkscape:current-layer="layerIcon" />
+     inkscape:zoom="1.93"
+     inkscape:cx="611.1399"
+     inkscape:cy="389.63731"
+     inkscape:window-width="1512"
+     inkscape:window-height="865"
+     inkscape:window-x="0"
+     inkscape:window-y="33"
+     inkscape:window-maximized="1"
+     inkscape:current-layer="g98" />
+  <sodipodi0:namedview
+     id="namedview"
+     pagecolor="#efeff2"
+     bordercolor="#666666"
+     borderopacity="0.25"
+     inkscape:pageopacity="0"
+     inkscape:document-units="px"
+     showgrid="false" />
   <defs
-     id="defs48">
+     id="defs64">
     <linearGradient
-       id="linearGradient78">
+       id="linearGradient92"
+       inkscape:collect="always">
       <stop
-         style="stop-color:#3093ff;stop-opacity:1;"
-         offset="1"
-         id="stop80" />
-      <stop
-         style="stop-color:#3093ff;stop-opacity:0;"
-         offset="1"
-         id="stop81" />
-    </linearGradient>
-    <linearGradient
-       id="linearGradient78-1">
-      <stop
-         style="stop-color:#ffffff;stop-opacity:1;"
+         style="stop-color:#0064ff;stop-opacity:1;"
          offset="0"
-         id="stop79" />
+         id="stop92" />
       <stop
-         style="stop-color:#01ceff;stop-opacity:1;"
-         offset="0.07307062"
-         id="stop83" />
+         style="stop-color:#008cff;stop-opacity:1;"
+         offset="0.19589975"
+         id="stop94" />
       <stop
-         style="stop-color:#027cff;stop-opacity:1;"
-         offset="0.91133004"
-         id="stop78" />
+         style="stop-color:#00c8ff;stop-opacity:1;"
+         offset="1"
+         id="stop93" />
     </linearGradient>
     <style
        id="style1"><![CDATA[
@@ -77,7 +77,7 @@
       .iconStroke { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
     ]]></style>
     <g
-       id="grid24">
+       id="grid32">
       <rect
          x="0"
          y="0"
@@ -86,362 +86,474 @@
          class="artboard"
          id="rect1" />
       <g
-         id="g46">
+         id="g62">
         <line
-           x1="14"
+           x1="10.5"
            y1="0"
-           x2="14"
+           x2="10.5"
            y2="336"
            class="gridLine"
            id="line1" />
         <line
-           x1="28"
+           x1="21"
            y1="0"
-           x2="28"
+           x2="21"
            y2="336"
            class="gridLine"
            id="line2" />
+        <line
+           x1="31.5"
+           y1="0"
+           x2="31.5"
+           y2="336"
+           class="gridLine"
+           id="line3" />
         <line
            x1="42"
            y1="0"
            x2="42"
            y2="336"
            class="gridLine"
-           id="line3" />
-        <line
-           x1="56"
-           y1="0"
-           x2="56"
-           y2="336"
-           class="gridLine"
            id="line4" />
         <line
-           x1="70"
+           x1="52.5"
            y1="0"
-           x2="70"
+           x2="52.5"
            y2="336"
            class="gridLine"
            id="line5" />
+        <line
+           x1="63"
+           y1="0"
+           x2="63"
+           y2="336"
+           class="gridLine"
+           id="line6" />
+        <line
+           x1="73.5"
+           y1="0"
+           x2="73.5"
+           y2="336"
+           class="gridLine"
+           id="line7" />
         <line
            x1="84"
            y1="0"
            x2="84"
            y2="336"
            class="gridLine"
-           id="line6" />
-        <line
-           x1="98"
-           y1="0"
-           x2="98"
-           y2="336"
-           class="gridLine"
-           id="line7" />
-        <line
-           x1="112"
-           y1="0"
-           x2="112"
-           y2="336"
-           class="gridLine"
            id="line8" />
+        <line
+           x1="94.5"
+           y1="0"
+           x2="94.5"
+           y2="336"
+           class="gridLine"
+           id="line9" />
+        <line
+           x1="105"
+           y1="0"
+           x2="105"
+           y2="336"
+           class="gridLine"
+           id="line10" />
+        <line
+           x1="115.5"
+           y1="0"
+           x2="115.5"
+           y2="336"
+           class="gridLine"
+           id="line11" />
         <line
            x1="126"
            y1="0"
            x2="126"
            y2="336"
            class="gridLine"
-           id="line9" />
+           id="line12" />
         <line
-           x1="140"
+           x1="136.5"
            y1="0"
-           x2="140"
+           x2="136.5"
            y2="336"
            class="gridLine"
-           id="line10" />
+           id="line13" />
         <line
-           x1="154"
+           x1="147"
            y1="0"
-           x2="154"
+           x2="147"
            y2="336"
            class="gridLine"
-           id="line11" />
+           id="line14" />
+        <line
+           x1="157.5"
+           y1="0"
+           x2="157.5"
+           y2="336"
+           class="gridLine"
+           id="line15" />
         <line
            x1="168"
            y1="0"
            x2="168"
            y2="336"
            class="gridLine"
-           id="line12" />
+           id="line16" />
         <line
-           x1="182"
+           x1="178.5"
            y1="0"
-           x2="182"
+           x2="178.5"
            y2="336"
            class="gridLine"
-           id="line13" />
+           id="line17" />
         <line
-           x1="196"
+           x1="189"
            y1="0"
-           x2="196"
+           x2="189"
            y2="336"
            class="gridLine"
-           id="line14" />
+           id="line18" />
+        <line
+           x1="199.5"
+           y1="0"
+           x2="199.5"
+           y2="336"
+           class="gridLine"
+           id="line19" />
         <line
            x1="210"
            y1="0"
            x2="210"
            y2="336"
            class="gridLine"
-           id="line15" />
+           id="line20" />
         <line
-           x1="224"
+           x1="220.5"
            y1="0"
-           x2="224"
+           x2="220.5"
            y2="336"
            class="gridLine"
-           id="line16" />
+           id="line21" />
         <line
-           x1="238"
+           x1="231"
            y1="0"
-           x2="238"
+           x2="231"
            y2="336"
            class="gridLine"
-           id="line17" />
+           id="line22" />
+        <line
+           x1="241.5"
+           y1="0"
+           x2="241.5"
+           y2="336"
+           class="gridLine"
+           id="line23" />
         <line
            x1="252"
            y1="0"
            x2="252"
            y2="336"
            class="gridLine"
-           id="line18" />
+           id="line24" />
         <line
-           x1="266"
+           x1="262.5"
            y1="0"
-           x2="266"
+           x2="262.5"
            y2="336"
            class="gridLine"
-           id="line19" />
+           id="line25" />
         <line
-           x1="280"
+           x1="273"
            y1="0"
-           x2="280"
+           x2="273"
            y2="336"
            class="gridLine"
-           id="line20" />
+           id="line26" />
+        <line
+           x1="283.5"
+           y1="0"
+           x2="283.5"
+           y2="336"
+           class="gridLine"
+           id="line27" />
         <line
            x1="294"
            y1="0"
            x2="294"
            y2="336"
            class="gridLine"
-           id="line21" />
+           id="line28" />
         <line
-           x1="308"
+           x1="304.5"
            y1="0"
-           x2="308"
+           x2="304.5"
            y2="336"
            class="gridLine"
-           id="line22" />
+           id="line29" />
         <line
-           x1="322"
+           x1="315"
            y1="0"
-           x2="322"
+           x2="315"
            y2="336"
            class="gridLine"
-           id="line23" />
+           id="line30" />
+        <line
+           x1="325.5"
+           y1="0"
+           x2="325.5"
+           y2="336"
+           class="gridLine"
+           id="line31" />
         <line
            x1="0"
-           y1="14"
+           y1="10.5"
            x2="336"
-           y2="14"
+           y2="10.5"
            class="gridLine"
-           id="line24" />
+           id="line32" />
         <line
            x1="0"
-           y1="28"
+           y1="21"
            x2="336"
-           y2="28"
+           y2="21"
            class="gridLine"
-           id="line25" />
+           id="line33" />
+        <line
+           x1="0"
+           y1="31.5"
+           x2="336"
+           y2="31.5"
+           class="gridLine"
+           id="line34" />
         <line
            x1="0"
            y1="42"
            x2="336"
            y2="42"
            class="gridLine"
-           id="line26" />
+           id="line35" />
         <line
            x1="0"
-           y1="56"
+           y1="52.5"
            x2="336"
-           y2="56"
+           y2="52.5"
            class="gridLine"
-           id="line27" />
+           id="line36" />
         <line
            x1="0"
-           y1="70"
+           y1="63"
            x2="336"
-           y2="70"
+           y2="63"
            class="gridLine"
-           id="line28" />
+           id="line37" />
+        <line
+           x1="0"
+           y1="73.5"
+           x2="336"
+           y2="73.5"
+           class="gridLine"
+           id="line38" />
         <line
            x1="0"
            y1="84"
            x2="336"
            y2="84"
            class="gridLine"
-           id="line29" />
+           id="line39" />
         <line
            x1="0"
-           y1="98"
+           y1="94.5"
            x2="336"
-           y2="98"
+           y2="94.5"
            class="gridLine"
-           id="line30" />
+           id="line40" />
         <line
            x1="0"
-           y1="112"
+           y1="105"
            x2="336"
-           y2="112"
+           y2="105"
            class="gridLine"
-           id="line31" />
+           id="line41" />
+        <line
+           x1="0"
+           y1="115.5"
+           x2="336"
+           y2="115.5"
+           class="gridLine"
+           id="line42" />
         <line
            x1="0"
            y1="126"
            x2="336"
            y2="126"
            class="gridLine"
-           id="line32" />
+           id="line43" />
         <line
            x1="0"
-           y1="140"
+           y1="136.5"
            x2="336"
-           y2="140"
+           y2="136.5"
            class="gridLine"
-           id="line33" />
+           id="line44" />
         <line
            x1="0"
-           y1="154"
+           y1="147"
            x2="336"
-           y2="154"
+           y2="147"
            class="gridLine"
-           id="line34" />
+           id="line45" />
+        <line
+           x1="0"
+           y1="157.5"
+           x2="336"
+           y2="157.5"
+           class="gridLine"
+           id="line46" />
         <line
            x1="0"
            y1="168"
            x2="336"
            y2="168"
            class="gridLine"
-           id="line35" />
+           id="line47" />
         <line
            x1="0"
-           y1="182"
+           y1="178.5"
            x2="336"
-           y2="182"
+           y2="178.5"
            class="gridLine"
-           id="line36" />
+           id="line48" />
         <line
            x1="0"
-           y1="196"
+           y1="189"
            x2="336"
-           y2="196"
+           y2="189"
            class="gridLine"
-           id="line37" />
+           id="line49" />
+        <line
+           x1="0"
+           y1="199.5"
+           x2="336"
+           y2="199.5"
+           class="gridLine"
+           id="line50" />
         <line
            x1="0"
            y1="210"
            x2="336"
            y2="210"
            class="gridLine"
-           id="line38" />
+           id="line51" />
         <line
            x1="0"
-           y1="224"
+           y1="220.5"
            x2="336"
-           y2="224"
+           y2="220.5"
            class="gridLine"
-           id="line39" />
+           id="line52" />
         <line
            x1="0"
-           y1="238"
+           y1="231"
            x2="336"
-           y2="238"
+           y2="231"
            class="gridLine"
-           id="line40" />
+           id="line53" />
+        <line
+           x1="0"
+           y1="241.5"
+           x2="336"
+           y2="241.5"
+           class="gridLine"
+           id="line54" />
         <line
            x1="0"
            y1="252"
            x2="336"
            y2="252"
            class="gridLine"
-           id="line41" />
+           id="line55" />
         <line
            x1="0"
-           y1="266"
+           y1="262.5"
            x2="336"
-           y2="266"
+           y2="262.5"
            class="gridLine"
-           id="line42" />
+           id="line56" />
         <line
            x1="0"
-           y1="280"
+           y1="273"
            x2="336"
-           y2="280"
+           y2="273"
            class="gridLine"
-           id="line43" />
+           id="line57" />
+        <line
+           x1="0"
+           y1="283.5"
+           x2="336"
+           y2="283.5"
+           class="gridLine"
+           id="line58" />
         <line
            x1="0"
            y1="294"
            x2="336"
            y2="294"
            class="gridLine"
-           id="line44" />
+           id="line59" />
         <line
            x1="0"
-           y1="308"
+           y1="304.5"
            x2="336"
-           y2="308"
+           y2="304.5"
            class="gridLine"
-           id="line45" />
+           id="line60" />
         <line
            x1="0"
-           y1="322"
+           y1="315"
            x2="336"
-           y2="322"
+           y2="315"
            class="gridLine"
-           id="line46" />
+           id="line61" />
+        <line
+           x1="0"
+           y1="325.5"
+           x2="336"
+           y2="325.5"
+           class="gridLine"
+           id="line62" />
       </g>
       <rect
-         x="28"
-         y="28"
-         width="280"
-         height="280"
+         x="21"
+         y="21"
+         width="294"
+         height="294"
          class="safe"
-         id="rect46" />
+         id="rect62" />
       <line
          x1="168"
          y1="-12"
          x2="168"
          y2="348"
          class="center"
-         id="line47" />
+         id="line63" />
       <line
          x1="-12"
          y1="168"
          x2="348"
          y2="168"
          class="center"
-         id="line48" />
+         id="line64" />
     </g>
     <linearGradient
        inkscape:collect="always"
-       xlink:href="#linearGradient78-1"
-       id="linearGradient79"
-       x1="11.999999"
-       y1="8.9656124"
-       x2="11.999999"
-       y2="22.00469"
+       xlink:href="#linearGradient92"
+       id="linearGradient93"
+       x1="590"
+       y1="527"
+       x2="589.99994"
+       y2="285.49997"
        gradientUnits="userSpaceOnUse"
-       gradientTransform="matrix(1.0008576,0,0,1.0070872,5.9545423e-4,-1.4766386)" />
+       gradientTransform="matrix(0.0952381,0,0,0.07159587,-40.190476,-7.7310235)" />
   </defs>
   <rect
      x="0"
@@ -449,7 +561,7 @@
      width="1180"
      height="1480"
      fill="#efeff2"
-     id="rect48" />
+     id="rect64" />
   <g
      inkscape:label="01 - Header"
      inkscape:groupmode="layer"
@@ -459,13 +571,13 @@
        y="82"
        text-anchor="middle"
        class="title"
-       id="text48">ROT Tools Folder Icon Source</text>
+       id="text64">Rottools Single UI Icon Template</text>
     <text
        x="590"
        y="122"
        text-anchor="middle"
        class="subtitle"
-       id="text49">Edit the folder artwork inside “iconGlyph”.</text>
+       id="text65">One icon only. Edit the artwork inside “iconGlyph”.</text>
   </g>
   <g
      inkscape:label="02 - Guides"
@@ -476,13 +588,13 @@
        y="176"
        text-anchor="middle"
        class="section"
-       id="text50">Folder Icon Showcase</text>
+       id="text66">UI Icon Drawing Board</text>
     <g
        transform="translate(422 212)"
-       id="g50">
+       id="g66">
       <use
-         href="#grid24"
-         id="use50" />
+         href="#grid32"
+         id="use66" />
     </g>
     <line
        x1="268"
@@ -490,211 +602,223 @@
        x2="416"
        y2="252"
        class="callout"
-       id="line50" />
+       id="line66" />
     <circle
        cx="416"
        cy="252"
        r="5"
        class="calloutDot"
-       id="circle50" />
+       id="circle66" />
     <text
        x="120"
        y="258"
        class="label"
-       id="text51">24×24 canvas</text>
+       id="text67">32×32 canvas</text>
     <line
        x1="284"
        y1="348"
        x2="416"
        y2="348"
        class="callout"
-       id="line51" />
+       id="line67" />
     <circle
        cx="416"
        cy="348"
        r="5"
        class="calloutDot"
-       id="circle51" />
+       id="circle67" />
     <text
        x="120"
        y="354"
        class="label"
-       id="text52">1 px grid</text>
+       id="text68">1 px grid</text>
     <line
        x1="264"
        y1="468"
        x2="446"
        y2="468"
        class="callout"
-       id="line52" />
+       id="line68" />
     <circle
        cx="446"
        cy="468"
        r="5"
        class="calloutDot"
-       id="circle52" />
+       id="circle68" />
     <text
        x="120"
        y="460"
        class="label"
-       id="text53">Safe area</text>
+       id="text69">Safe area</text>
     <text
        x="120"
        y="484"
        class="label"
-       id="text54">(20×20 px)</text>
+       id="text70">(28×28 px)</text>
     <line
        x1="280"
        y1="594"
        x2="474"
        y2="594"
        class="callout"
-       id="line54" />
+       id="line70" />
     <circle
        cx="474"
        cy="594"
        r="5"
        class="calloutDot"
-       id="circle54" />
+       id="circle70" />
     <text
        x="120"
        y="586"
        class="label"
-       id="text55">Use simple geometry</text>
+       id="text71">Use simple geometry</text>
     <text
        x="120"
        y="610"
        class="label"
-       id="text56">Check every preview size</text>
+       id="text72">Check every preview size</text>
     <line
        x1="764"
        y1="252"
        x2="912"
        y2="252"
        class="callout"
-       id="line56" />
+       id="line72" />
     <circle
        cx="764"
        cy="252"
        r="5"
        class="calloutDot"
-       id="circle56" />
+       id="circle72" />
     <text
        x="936"
        y="258"
        class="label"
-       id="text57">Extractor reads: iconExport</text>
+       id="text73">Extractor reads: iconExport</text>
     <line
        x1="764"
        y1="348"
        x2="912"
        y2="348"
        class="callout"
-       id="line57" />
+       id="line73" />
     <circle
        cx="764"
        cy="348"
        r="5"
        class="calloutDot"
-       id="circle57" />
+       id="circle73" />
     <text
        x="936"
        y="354"
        class="label"
-       id="text58">Export area stays 24×24</text>
+       id="text74">Export area stays 32×32</text>
     <line
        x1="764"
        y1="468"
        x2="912"
        y2="468"
        class="callout"
-       id="line58" />
+       id="line74" />
     <circle
        cx="764"
        cy="468"
        r="5"
        class="calloutDot"
-       id="circle58" />
+       id="circle74" />
     <text
        x="936"
        y="460"
        class="label"
-       id="text59">Invisible exportBounds</text>
+       id="text75">Invisible exportBounds</text>
     <text
        x="936"
        y="484"
        class="label"
-       id="text60">defines the square canvas</text>
+       id="text76">defines the square canvas</text>
     <line
        x1="764"
        y1="594"
        x2="912"
        y2="594"
        class="callout"
-       id="line60" />
+       id="line76" />
     <circle
        cx="764"
        cy="594"
        r="5"
        class="calloutDot"
-       id="circle60" />
+       id="circle76" />
     <text
        x="936"
        y="586"
        class="label"
-       id="text61">Do not delete exportBounds</text>
+       id="text77">Do not delete exportBounds</text>
   </g>
   <g
      inkscape:label="03 - Icon (EDIT HERE)"
      inkscape:groupmode="layer"
      id="layerIcon"
      style="color:#46484d;">
-    <!-- Select iconExport when exporting. The invisible exportBounds keeps the object exactly 24x24. -->
+    <!-- The extractor reads iconExport. The invisible exportBounds keeps its canvas exactly 32x32. -->
     <g
        id="iconExport"
-       transform="translate(422 212) scale(14)">
+       transform="translate(422 212) scale(10.5)">
       <rect
          id="exportBounds"
          x="0"
          y="0"
-         width="24"
-         height="24"
-         style="fill:#000000;fill-opacity:0;stroke:none"
-         sodipodi:insensitive="true" />
+         width="32"
+         height="32"
+         style="fill:#000000;fill-opacity:0;stroke:none" />
       <g
          id="iconGlyph">
-        <path
-           id="rect77"
-           style="opacity:0.99115;fill:#308eff;stroke:#ffffff;stroke-width:0.341586;stroke-opacity:0.579112"
-           inkscape:label="back"
-           transform="matrix(0.99889401,-0.04701871,0,1,0,0)"
-           d="m 9.0895996,2.9273812 1.4959624,1.8287602 10.056666,0.1124959 c 0,0 1.323955,0.2922038 1.325793,1.0578377 l 0.03165,13.177738 c 0.0021,0.867259 -0.50902,1.565276 -1.1413,1.565276 H 3.1682069 c -0.6322805,0 -1.1447558,-0.698283 -1.1413006,-1.565276 L 2.0898411,3.3125473 c 0,0 -0.4668523,0.6816665 2.7858353,0.1309864 C 6.1964788,3.2199219 8.877636,2.6682634 9.0895996,2.9273812 Z"
-           sodipodi:nodetypes="sccssssscss"
-           inkscape:export-filename="./rect77.png"
-           inkscape:export-xdpi="4.5714288"
-           inkscape:export-ydpi="4.5714288" />
+        <g
+           id="g98">
+          <g
+             id="g99"
+             style="fill:#009eec;fill-opacity:1">
+            <rect
+               style="color:#46484d;fill:#009eec;stroke-width:0.309687;stroke-opacity:0.859206;fill-opacity:1"
+               id="rect98"
+               width="14.911912"
+               height="18.042162"
+               x="2.0000024"
+               y="1.978919"
+               rx="3.0476191"
+               ry="3.0476191"
+               inkscape:label="front" />
+            <rect
+               style="color:#46484d;fill:#009eec;fill-opacity:1;stroke-width:0.501682;stroke-opacity:0.859206"
+               id="rect94"
+               width="28.000004"
+               height="25.215889"
+               x="2.0000024"
+               y="4.7841158"
+               rx="3.0476191"
+               ry="3.0476191"
+               inkscape:label="back" />
+          </g>
+        </g>
         <rect
-           style="color:#46484d;opacity:0.99115;fill:#ffffff;fill-opacity:0.95684803;stroke:#ffffff;stroke-width:0.263459;stroke-opacity:0.579112"
-           id="rect78"
-           width="17.013073"
-           height="13.31981"
-           x="3.491714"
-           y="6.023273"
-           rx="0.97217554"
-           ry="1.0931762"
-           inkscape:label="paper"
-           transform="matrix(0.99917047,-0.04072318,0,1,0,0)" />
+           style="color:#46484d;fill:#ffffff;fill-opacity:1;stroke-width:0.435378;stroke-opacity:0.859206"
+           id="rect97"
+           width="24.058279"
+           height="20.952393"
+           x="3.97086"
+           y="8"
+           inkscape:label="paper" />
         <rect
-           style="color:#46484d;opacity:0.99115;fill:url(#linearGradient79);fill-opacity:1;stroke:#ffffff;stroke-width:0.283811;stroke-opacity:0.579112"
-           id="rect76"
-           width="20.026539"
-           height="13.13149"
-           x="1.9976166"
-           y="7.5525169"
-           rx="1.1443735"
-           ry="1.0777204"
-           inkscape:label="front"
-           transform="matrix(0.99909365,-0.04256624,0,1,0,0)" />
+           style="color:#46484d;fill:url(#linearGradient93);stroke-width:0.424361;stroke-opacity:0.859206"
+           id="rect92"
+           width="28.000004"
+           height="18.042162"
+           x="2.0000024"
+           y="11.957843"
+           rx="3.0476191"
+           ry="3.0476191"
+           inkscape:label="front" />
       </g>
     </g>
   </g>
@@ -708,127 +832,127 @@
        x2="430"
        y2="702"
        class="divider"
-       id="line61" />
+       id="line77" />
     <line
        x1="750"
        y1="702"
        x2="1110"
        y2="702"
        class="divider"
-       id="line62" />
+       id="line78" />
     <text
        x="590"
        y="712"
        text-anchor="middle"
        class="section"
-       id="text62">Live size previews</text>
+       id="text78">Live size previews</text>
     <svg
        x="140"
        y="770"
        width="160"
        height="160"
-       viewBox="0 0 24 24"
+       viewBox="0 0 32 32"
        style="color:#46484d;"
        version="1.1"
-       id="svg62">
+       id="svg78">
       <use
          href="#iconGlyph"
-         id="use62" />
+         id="use78" />
     </svg>
     <text
        x="220"
        y="958"
        text-anchor="middle"
        class="label"
-       id="text63">48 px</text>
+       id="text79">48 px</text>
     <svg
        x="330"
        y="802"
        width="128"
        height="128"
-       viewBox="0 0 24 24"
+       viewBox="0 0 32 32"
        style="color:#46484d;"
        version="1.1"
-       id="svg63">
+       id="svg79">
       <use
          href="#iconGlyph"
-         id="use63" />
+         id="use79" />
     </svg>
     <text
        x="394"
        y="958"
        text-anchor="middle"
        class="label"
-       id="text64">32 px</text>
+       id="text80">32 px</text>
     <svg
        x="486"
        y="826"
        width="96"
        height="96"
-       viewBox="0 0 24 24"
+       viewBox="0 0 32 32"
        style="color:#46484d;"
        version="1.1"
-       id="svg64">
+       id="svg80">
       <use
          href="#iconGlyph"
-         id="use64" />
+         id="use80" />
     </svg>
     <text
        x="534"
        y="958"
        text-anchor="middle"
        class="label"
-       id="text65">24 px</text>
+       id="text81">24 px</text>
     <svg
        x="614"
        y="842"
        width="80"
        height="80"
-       viewBox="0 0 24 24"
+       viewBox="0 0 32 32"
        style="color:#46484d;"
        version="1.1"
-       id="svg65">
+       id="svg81">
       <use
          href="#iconGlyph"
-         id="use65" />
+         id="use81" />
     </svg>
     <text
        x="654"
        y="958"
        text-anchor="middle"
        class="label"
-       id="text66">20 px</text>
+       id="text82">20 px</text>
     <svg
        x="724"
        y="858"
        width="64"
        height="64"
-       viewBox="0 0 24 24"
+       viewBox="0 0 32 32"
        style="color:#46484d;"
        version="1.1"
-       id="svg66">
+       id="svg82">
       <use
          href="#iconGlyph"
-         id="use66" />
+         id="use82" />
     </svg>
     <text
        x="756"
        y="958"
        text-anchor="middle"
        class="label"
-       id="text67">16 px</text>
+       id="text83">16 px</text>
     <text
        x="906"
        y="756"
        text-anchor="middle"
        class="label"
-       id="text68">Light UI</text>
+       id="text84">Light UI</text>
     <text
        x="1044"
        y="756"
        text-anchor="middle"
        class="label"
-       id="text69">Dark UI</text>
+       id="text85">Dark UI</text>
     <rect
        x="850"
        y="784"
@@ -837,19 +961,19 @@
        rx="16"
        ry="16"
        class="chipLight"
-       id="rect69" />
+       id="rect85" />
     <svg
        x="876"
        y="810"
        width="60"
        height="60"
-       viewBox="0 0 24 24"
+       viewBox="0 0 32 32"
        style="color:#46484d;"
        version="1.1"
-       id="svg69">
+       id="svg85">
       <use
          href="#iconGlyph"
-         id="use69" />
+         id="use85" />
     </svg>
     <rect
        x="988"
@@ -859,19 +983,19 @@
        rx="16"
        ry="16"
        class="chipDark"
-       id="rect70" />
+       id="rect86" />
     <svg
        x="1014"
        y="810"
        width="60"
        height="60"
-       viewBox="0 0 24 24"
+       viewBox="0 0 32 32"
        style="color:#ffffff;"
        version="1.1"
-       id="svg70">
+       id="svg86">
       <use
          href="#iconGlyph"
-         id="use70" />
+         id="use86" />
     </svg>
   </g>
   <g
@@ -884,41 +1008,41 @@
        x2="1110"
        y2="1040"
        class="divider"
-       id="line70" />
+       id="line86" />
     <text
        x="120"
        y="1100"
        class="section"
-       id="text70">Source workflow</text>
+       id="text86">Source workflow</text>
     <text
        x="120"
        y="1140"
        class="label"
-       id="text71">1. Edit only the artwork in “iconGlyph”.</text>
+       id="text87">1. Copy this file to sources/&lt;icon-name&gt;.svg.</text>
     <text
        x="120"
        y="1168"
        class="label"
-       id="text72">2. Prefer inline fill and stroke styles.</text>
+       id="text88">2. Edit only the artwork in “iconGlyph”; prefer inline fill and stroke styles.</text>
     <text
        x="120"
        y="1196"
        class="label"
-       id="text73">3. Keep “iconExport” and its 24×24 “exportBounds” object.</text>
+       id="text89">3. Keep “iconExport” and its 32×32 “exportBounds” object.</text>
     <text
        x="120"
        y="1224"
        class="label"
-       id="text74">4. Run make ui-icons from the repository root.</text>
+       id="text90">4. Register the icon in extract-ui-icons.py, then run make ui-icons.</text>
     <text
        x="120"
        y="1288"
        class="small"
-       id="text75">Editable object path: layerIcon → iconExport → iconGlyph</text>
+       id="text91">Editable object path: layerIcon → iconExport → iconGlyph → iconPath</text>
     <text
        x="120"
        y="1312"
        class="small"
-       id="text76">Important: keep exportBounds at x=0, y=0, width=24, height=24.</text>
+       id="text92">Important: keep exportBounds at x=0, y=0, width=32, height=32.</text>
   </g>
 </svg>

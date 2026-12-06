@@ -1,6 +1,6 @@
 #pragma once
 
-#include <wx/bitmap.h>
+#include <wx/bmpbndl.h>
 
 namespace rottools::ui::icons {
 
@@ -8,12 +8,12 @@ namespace rottools::ui::icons {
 enum class Size { Px16 = 16 };
 
 /** Default file icon with a platform-native file fallback. */
-[[nodiscard]] wxBitmap DefaultFile(Size size = Size::Px16);
+[[nodiscard]] wxBitmapBundle DefaultFile(Size size = Size::Px16);
 
 /** Markdown file icon with a platform-native file fallback. */
-[[nodiscard]] wxBitmap MarkdownFile(Size size = Size::Px16);
+[[nodiscard]] wxBitmapBundle MarkdownFile(Size size = Size::Px16);
 
 /** Folder icon with a platform-native folder fallback. */
-[[nodiscard]] wxBitmap Folder(Size size = Size::Px16);
+[[nodiscard]] wxBitmapBundle Folder(Size size = Size::Px16);
 
 }  // namespace rottools::ui::icons
