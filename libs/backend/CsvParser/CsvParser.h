@@ -5,6 +5,17 @@
 #include <string_view>
 #include <vector>
 
+enum class CsvLineEnding {
+    Lf,
+    CrLf,
+};
+
+struct CsvSerializeOptions {
+    char delimiter = ',';
+    CsvLineEnding lineEnding = CsvLineEnding::Lf;
+    bool alwaysQuote = false;
+};
+
 struct CsvResult {
     std::vector<std::vector<std::string>> rows;
     std::size_t columnCount = 0;
@@ -17,6 +28,12 @@ struct CsvError {
     std::size_t recordNumber;  // One-based CSV record number.
 };
 
+[[nodiscard]] CsvLineEnding DefaultCsvLineEnding();
+[[nodiscard]] CsvLineEnding DetectCsvLineEnding(std::string_view text);
+[[nodiscard]] std::string SerializeCsv(const std::vector<std::vector<std::string>>& rows,
+                                       const CsvSerializeOptions& options = {});
+[[nodiscard]] std::string SerializeCsv(const CsvResult& csv, const CsvSerializeOptions& options = {});
+
 class CsvParser {
    public:
     using OnSuccessCallback = std::function<void(const CsvResult&)>;
@@ -27,6 +44,7 @@ class CsvParser {
         std::size_t maxColumns = 256;
         std::size_t maxRows = 10000;
         std::size_t maxCells = 200000;
+        char delimiter = ',';
     };
 
     CsvParser(OnSuccessCallback onSuccess, OnErrorCallback onError);

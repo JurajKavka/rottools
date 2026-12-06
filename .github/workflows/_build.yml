@@ -150,6 +150,7 @@ jobs:
           cmake --preset ${{ matrix.preset }} \
             -DROTTOOLS_BUILD_ROTREADER=OFF \
             -DROTTOOLS_BUILD_ROTPAD=OFF \
+            -DROTTOOLS_BUILD_ROTCSV=OFF \
             "-DROTTOOLS_BUILD_${APP_UPPER}=ON"
 
       - name: Verify wxWidgets version (macOS)

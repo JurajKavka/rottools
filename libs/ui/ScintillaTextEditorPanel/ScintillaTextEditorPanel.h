@@ -235,6 +235,7 @@ class ScintillaTextEditorPanel : public ScintillaTextEditorPanelWx {
     void Copy();
     void Cut();
     void Paste();
+    void SelectAll();
     [[nodiscard]] bool CanUndo() const;
     [[nodiscard]] bool CanRedo() const;
     [[nodiscard]] bool CanCopy() const;

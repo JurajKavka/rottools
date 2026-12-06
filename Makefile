@@ -5,10 +5,12 @@
         rotreader-run rotreader-run-fg rotreader-package rotreader-icons rotreader-clean \
         rotpad rotpad-all rotpad-dev rotpad-build rotpad-rebuild \
         rotpad-run rotpad-run-fg rotpad-package rotpad-icons rotpad-clean \
+        rotcsv rotcsv-all rotcsv-dev rotcsv-build rotcsv-rebuild \
+        rotcsv-run rotcsv-run-fg rotcsv-package rotcsv-icons rotcsv-clean \
         run-filetree run-keyboardbindings run-flatbuttons run-headerpanel run-icons run-htmlsource run-texteditor run-scintillatexteditor \
         run-textfilepreviewdialog \
-        run-dirscan run-md2html run-helpers run-filemanager run-csvparser run-csvfilepreviewdialog run-syntaxhighlighter \
-        build-icons build-texteditor build-scintillatexteditor build-textfilepreviewdialog build-csvfilepreviewdialog \
+        run-dirscan run-md2html run-helpers run-filemanager run-csvparser run-csveditor run-csvfilepreviewdialog run-syntaxhighlighter \
+        build-icons build-texteditor build-scintillatexteditor build-textfilepreviewdialog build-csveditor build-csvfilepreviewdialog \
         build-webview build-filedrop \
         format check clean _demos
 
@@ -92,6 +94,36 @@ rotpad-icons:             ## Generate rotpad's icons after its master SVG exists
 rotpad-clean:             ## Remove only rotpad's isolated build
 	$(MAKE) -C apps/rotpad clean
 
+##@ App — rotcsv
+rotcsv: rotcsv-dev        ## Configure, build, and run rotcsv
+
+rotcsv-all:               ## Clean, build, and run rotcsv
+	$(MAKE) -C apps/rotcsv all
+
+rotcsv-dev:               ## Incrementally build and run rotcsv
+	$(MAKE) -C apps/rotcsv dev
+
+rotcsv-build:             ## Configure and build only rotcsv
+	$(MAKE) -C apps/rotcsv build
+
+rotcsv-rebuild:           ## Rebuild rotcsv without explicitly reconfiguring
+	$(MAKE) -C apps/rotcsv rebuild
+
+rotcsv-run:               ## Launch rotcsv
+	$(MAKE) -C apps/rotcsv run
+
+rotcsv-run-fg:            ## Run rotcsv in the foreground
+	$(MAKE) -C apps/rotcsv run-fg
+
+rotcsv-package:           ## Build and package only rotcsv
+	$(MAKE) -C apps/rotcsv package
+
+rotcsv-icons:             ## Generate rotcsv's icons from its master SVG
+	$(MAKE) -C apps/rotcsv icons
+
+rotcsv-clean:             ## Remove only rotcsv's isolated build
+	$(MAKE) -C apps/rotcsv clean
+
 ##@ Graphics
 # The suite logo has no binary, so it produces only the favicon set and the
 # square PNGs the website uses.
@@ -157,6 +189,12 @@ run-dirscan: _demos    ## DirectoryScanner       (rottools::dirscan)
 run-csvparser: _demos ## Run CSV parser smoke app
 	cmake --build build --target rottools_csvparser_app
 	./build/libs/backend/CsvParser/rottools_csvparser_app
+
+build-csveditor: _demos ## Build CsvEditor smoke app
+	cmake --build build --target rottools_ui_csveditor_app
+
+run-csveditor: build-csveditor ## Run CsvEditor smoke app
+	./build/libs/ui/CsvEditor/rottools_ui_csveditor_app
 
 build-csvfilepreviewdialog: _demos ## Build CsvFilePreviewDialog smoke app
 	cmake --build build --target rottools_ui_csvfilepreviewdialog_app

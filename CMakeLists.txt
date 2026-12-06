@@ -21,6 +21,7 @@ endif()
 # toolchain and installs manifest dependencies when one is in use.
 option(ROTTOOLS_BUILD_ROTREADER "Build the rotreader tool" ON)
 option(ROTTOOLS_BUILD_ROTPAD    "Build the rotpad tool" ON)
+option(ROTTOOLS_BUILD_ROTCSV    "Build the rotcsv tool" ON)
 option(ROTTOOLS_BUILD_LIB_APPS  "Build per-library standalone smoke-test apps" OFF)
 list(REMOVE_ITEM VCPKG_MANIFEST_FEATURES markdown)
 if(ROTTOOLS_BUILD_ROTREADER OR ROTTOOLS_BUILD_LIB_APPS)
