@@ -22,14 +22,30 @@ KeyboardBindings::~KeyboardBindings() {
 int KeyboardBindings::RegisterEvent(KeyboardOperation operation) {
     int id = wxID_NONE;
     switch (operation) {
-        case KeyboardOperation::OpenItem: id = m_commandIds.open; break;
-        case KeyboardOperation::OpenParent: id = m_commandIds.openParent; break;
-        case KeyboardOperation::RenameFile: id = m_commandIds.rename; break;
-        case KeyboardOperation::MoveToTrash: id = m_commandIds.trash; break;
-        case KeyboardOperation::PermanentlyDelete: id = m_commandIds.permanentDelete; break;
-        case KeyboardOperation::Cut: id = wxID_CUT; break;
-        case KeyboardOperation::Copy: id = wxID_COPY; break;
-        case KeyboardOperation::Paste: id = wxID_PASTE; break;
+        case KeyboardOperation::OpenItem:
+            id = m_commandIds.open;
+            break;
+        case KeyboardOperation::OpenParent:
+            id = m_commandIds.openParent;
+            break;
+        case KeyboardOperation::RenameFile:
+            id = m_commandIds.rename;
+            break;
+        case KeyboardOperation::MoveToTrash:
+            id = m_commandIds.trash;
+            break;
+        case KeyboardOperation::PermanentlyDelete:
+            id = m_commandIds.permanentDelete;
+            break;
+        case KeyboardOperation::Cut:
+            id = wxID_CUT;
+            break;
+        case KeyboardOperation::Copy:
+            id = wxID_COPY;
+            break;
+        case KeyboardOperation::Paste:
+            id = wxID_PASTE;
+            break;
     }
     if (!m_bindings.emplace(operation, Binding{id}).second) {
         return wxID_NONE;
@@ -103,10 +119,10 @@ wxAcceleratorEntry KeyboardBindings::GetPrimaryEntry(KeyboardOperation operation
         case KeyboardOperation::OpenParent:
             return {wxACCEL_NORMAL, WXK_BACK, id};
         case KeyboardOperation::RenameFile:
-            return {wxACCEL_NORMAL,
-                    m_isMac && m_fileBrowserkeyboardLayout == FileBrowserKeyboardLayout::MacOsStyle ? WXK_RETURN
-                                                                                                  : WXK_F2,
-                    id};
+            return {
+                wxACCEL_NORMAL,
+                m_isMac && m_fileBrowserkeyboardLayout == FileBrowserKeyboardLayout::MacOsStyle ? WXK_RETURN : WXK_F2,
+                id};
         case KeyboardOperation::MoveToTrash:
             return {m_isMac ? wxACCEL_CMD : wxACCEL_NORMAL, m_isMac ? WXK_BACK : WXK_DELETE, id};
         case KeyboardOperation::PermanentlyDelete:
@@ -133,6 +149,6 @@ void KeyboardBindings::UpdateTable() {
             }
         }
     }
-    m_window.SetAcceleratorTable(entries.empty() ? wxAcceleratorTable{}
-                                                  : wxAcceleratorTable(static_cast<int>(entries.size()), entries.data()));
+    m_window.SetAcceleratorTable(
+        entries.empty() ? wxAcceleratorTable{} : wxAcceleratorTable(static_cast<int>(entries.size()), entries.data()));
 }

@@ -19,12 +19,10 @@ class IconsFrame final : public wxFrame {
                  std::pair{"Default file", rottools::ui::icons::DefaultFile()},
                  std::pair{"Markdown", rottools::ui::icons::MarkdownFile()},
                  std::pair{"Folder", rottools::ui::icons::Folder()},
-             })
-        {
+             }) {
             auto* itemSizer = new wxBoxSizer(wxVERTICAL);
             itemSizer->Add(new wxStaticBitmap(panel, wxID_ANY, bitmap), 0, wxALIGN_CENTER_HORIZONTAL);
-            itemSizer->Add(new wxStaticText(panel, wxID_ANY, label), 0, wxTOP | wxALIGN_CENTER_HORIZONTAL,
-                           FromDIP(8));
+            itemSizer->Add(new wxStaticText(panel, wxID_ANY, label), 0, wxTOP | wxALIGN_CENTER_HORIZONTAL, FromDIP(8));
             iconSizer->Add(itemSizer, 1, wxLEFT | wxRIGHT | wxALIGN_BOTTOM, FromDIP(12));
         }
         wxLogMessage("Icons demo ready; default file, Markdown, and folder icons rendered at 16 px.");

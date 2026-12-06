@@ -74,7 +74,9 @@ std::error_code MovePathToTrash(const wxFileName& path) {
 
 FileBrowserTreePanel::FileBrowserTreePanel(wxWindow* parent, Callbacks callbacks,
                                            std::vector<FileTypeFilter> fileTypeFilter)
-    : FileBrowserTreePanelWx(parent), m_fileTypeFilters(std::move(fileTypeFilter)), m_callbacks(std::move(callbacks)),
+    : FileBrowserTreePanelWx(parent),
+      m_fileTypeFilters(std::move(fileTypeFilter)),
+      m_callbacks(std::move(callbacks)),
       m_keyboardBindings(*m_dataViewTreeCtrl1) {
     wxObjectDataPtr<FileBrowserTreeStore> fileBrowserTreeStore(
         new FileBrowserTreeStore(std::bind_front(&FileBrowserTreePanel::HandleNameEdited, this)));
@@ -789,8 +791,8 @@ void FileBrowserTreePanel::HandleRename(const wxFileName& directory, const MoveP
     }
 
     const wxString oldName = source.isDirectory ? GetLastDirectoryName(source.path) : source.path.GetFullName();
-    const auto result = FileManagerBackend::Rename(ToFilesystemPath(source.path.GetFullPath()),
-                                                  ToFilesystemPath(newName));
+    const auto result =
+        FileManagerBackend::Rename(ToFilesystemPath(source.path.GetFullPath()), ToFilesystemPath(newName));
     if (!result.Succeeded()) {
         if (m_callbacks.onRenameError) {
             m_callbacks.onRenameError({oldName, newName, result.error});
@@ -861,8 +863,7 @@ void FileBrowserTreePanel::MoveToTrash(const std::vector<DeletePrompt>& paths) {
 }
 
 void FileBrowserTreePanel::PermanentlyDelete(const std::vector<DeletePrompt>& paths) {
-    if (paths.empty() || !m_callbacks.onConfirmPermanentlyDelete ||
-        !m_callbacks.onConfirmPermanentlyDelete(paths)) {
+    if (paths.empty() || !m_callbacks.onConfirmPermanentlyDelete || !m_callbacks.onConfirmPermanentlyDelete(paths)) {
         return;
     }
 
@@ -927,7 +928,7 @@ void FileBrowserTreePanel::HandleDeleteCommand(DeleteMode mode, wxCommandEvent& 
 }
 
 void FileBrowserTreePanel::ShowBrowserContextMenu(const wxDataViewItem& row, const wxFileName& path,
-                                                 const std::vector<DeletePrompt>& deletePaths) {
+                                                  const std::vector<DeletePrompt>& deletePaths) {
     wxMenu menu;
     wxMenuItem* closeItem = rottools::ui::PrependCloseMenuItem(menu);
     closeItem->SetItemLabel(_("Close Browser"));
@@ -970,8 +971,8 @@ void FileBrowserTreePanel::ShowBrowserContextMenu(const wxDataViewItem& row, con
 
     if (path.IsOk()) {
         if (m_dataViewTreeCtrl1->GetSelectedItemsCount() == 1 && CanRenameItem(row)) {
-            const wxString label = _("Rename") + wxS("\t") +
-                                   m_keyboardBindings.GetShortcutText(KeyboardOperation::RenameFile);
+            const wxString label =
+                _("Rename") + wxS("\t") + m_keyboardBindings.GetShortcutText(KeyboardOperation::RenameFile);
             renameId = menu.Append(wxID_ANY, label)->GetId();
             renameName = m_dataViewTreeCtrl1->GetItemText(row);
         }

@@ -28,9 +28,11 @@ bool ScintillaTextEditorPanelApp::OnInit() {
          "// comment\ninterface User { name: string }\nconst greeting: string = `hello`;\n"},
         {"Python", Syntax::Python, "# comment\ndef greet(name):\n    return 'hello ' + name\n"},
         {"C++", Syntax::Cpp, "// comment\nconst char* greeting = \"hello\";\n"},
-        {"Shell", Syntax::Shell, "#!/bin/sh\n# comment\nif test -n \"$USER\"; then\n    printf 'Hello %s\\n' \"$USER\"\nfi\n"},
+        {"Shell", Syntax::Shell,
+         "#!/bin/sh\n# comment\nif test -n \"$USER\"; then\n    printf 'Hello %s\\n' \"$USER\"\nfi\n"},
         {"Java", Syntax::Java, "// comment\npublic class Example { String text = \"hello\"; }\n"},
-        {"XML", Syntax::Xml, "<?xml version=\"1.0\"?>\n<!-- comment -->\n<message lang=\"en\">Hello &amp; welcome</message>\n"},
+        {"XML", Syntax::Xml,
+         "<?xml version=\"1.0\"?>\n<!-- comment -->\n<message lang=\"en\">Hello &amp; welcome</message>\n"},
     };
     for (const auto& sample : samples) {
         auto* panel = new ScintillaTextEditorPanel(

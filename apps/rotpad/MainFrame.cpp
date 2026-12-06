@@ -664,7 +664,7 @@ void MainFrame::HandleFileTreeBrowserCopyError(const std::vector<FileBrowserTree
 void MainFrame::HandleFileTreeBrowserRenameError(const FileBrowserTreePanel::RenameError& error) {
     const wxString detail = wxString::FromUTF8(error.error.message().c_str());
     const wxString message = wxString::Format(_("Could not rename \"%s\" to \"%s\": %s"), error.oldName.c_str(),
-                                             error.newName.c_str(), detail.c_str());
+                                              error.newName.c_str(), detail.c_str());
     wxMessageBox(message, _("Rename"), wxOK | wxICON_ERROR, this);
 }
 

@@ -148,8 +148,7 @@ class MainFrame : public MainFrameWx {
     bool HandleFileTreeBrowserConfirmOverwrite(const FileBrowserTreePanel::OverwritePrompt& prompt);
     void HandleFileTreeBrowserDestinationUpdated(const wxFileName& destination);
     bool HandleFileTreeBrowserBeforeMove(const std::vector<FileBrowserTreePanel::MovePrompt>& paths);
-    void HandleFileTreeBrowserPathMoved(const FileBrowserTreePanel::MovePrompt& moved,
-                                       const wxFileName& destination);
+    void HandleFileTreeBrowserPathMoved(const FileBrowserTreePanel::MovePrompt& moved, const wxFileName& destination);
     [[nodiscard]] bool IsCurrentDocumentAffectedByMove(const FileBrowserTreePanel::MovePrompt& moved) const;
     [[nodiscard]] bool IsCurrentDocumentAffectedByDelete(const FileBrowserTreePanel::DeletePrompt& deleted) const;
     void HandleOpenBookmarkedDirectory(const wxFileName& directory);
