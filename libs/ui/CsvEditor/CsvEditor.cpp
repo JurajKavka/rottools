@@ -338,11 +338,7 @@ void CsvEditor::DiscardDocument() {
     m_currentFile = wxFileName();
     m_loadedText.clear();
     m_lineEnding = DefaultCsvLineEnding();
-    m_firstRowAsHeader = false;
-    m_firstRowAsHeaderCheckBox->SetValue(false);
-    if (m_callbacks.firstRowAsHeaderChanged) {
-        m_callbacks.firstRowAsHeaderChanged(false);
-    }
+    ApplyFirstRowAsHeaderState(true);
 
     std::vector<std::vector<std::string>> initialRows(kDefaultNewDocumentRows,
                                                       std::vector<std::string>(kDefaultNewDocumentCols));
@@ -394,7 +390,7 @@ bool CsvEditor::OpenFile(const wxFileName& filePath, bool confirmDiscard) {
     }
 
     std::size_t errorRecord = 0;
-    if (!LoadCsvText(text, LoadBehavior::ResetToTop, &errorRecord)) {
+    if (!LoadCsvTextInternal(text, LoadBehavior::ResetToTop, true, &errorRecord)) {
         NotifyError(ErrorCode::InvalidCsvSyntax, absolutePath, errorRecord);
         return false;
     }
@@ -526,6 +522,11 @@ bool CsvEditor::ParseUtf8Csv(std::string_view utf8, CsvResult& parsed, std::size
 }
 
 bool CsvEditor::LoadCsvText(const wxString& text, LoadBehavior loadBehavior, std::size_t* errorRecordNumber) {
+    return LoadCsvTextInternal(text, loadBehavior, false, errorRecordNumber);
+}
+
+bool CsvEditor::LoadCsvTextInternal(const wxString& text, LoadBehavior loadBehavior, bool resetHeaderToDefault,
+                                    std::size_t* errorRecordNumber) {
     CommitActiveCellEdit();
     const std::string utf8 = ToUtf8(text);
 
@@ -534,10 +535,21 @@ bool CsvEditor::LoadCsvText(const wxString& text, LoadBehavior loadBehavior, std
         return false;
     }
 
+    if (resetHeaderToDefault) {
+        ApplyFirstRowAsHeaderState(true);
+    }
     m_lineEnding = DetectCsvLineEnding(utf8);
     ResetTableModel(std::move(parsed.rows), parsed.columnCount, loadBehavior);
     m_undoManager.Clear();
     return true;
+}
+
+void CsvEditor::ApplyFirstRowAsHeaderState(bool enabled) {
+    m_firstRowAsHeader = enabled;
+    m_firstRowAsHeaderCheckBox->SetValue(enabled);
+    if (m_callbacks.firstRowAsHeaderChanged) {
+        m_callbacks.firstRowAsHeaderChanged(enabled);
+    }
 }
 
 bool CsvEditor::ReplaceCsvFromSource(const wxString& text, std::size_t* errorRecordNumber) {
@@ -567,6 +579,7 @@ void CsvEditor::ClearTable(const wxFileName& currentFile, const wxString& baseli
     } else {
         m_lineEnding = DefaultCsvLineEnding();
     }
+    ApplyFirstRowAsHeaderState(true);
     ResetTableModel({}, 0, LoadBehavior::ResetToTop);
     m_undoManager.Clear();
     RequestDocumentWatch();
@@ -756,7 +769,10 @@ void CsvEditor::AppendColumn() {
 
 void CsvEditor::DeleteSelectedColumns() {
     CommitActiveCellEdit();
-    const std::vector<int> cols = GetTargetCols();
+    DeleteColumns(GetTargetCols());
+}
+
+void CsvEditor::DeleteColumns(const std::vector<int>& cols) {
     if (cols.empty()) {
         return;
     }
@@ -1025,7 +1041,8 @@ void CsvEditor::PasteRangeAt(int startViewRow, int startCol, const std::vector<s
             const std::size_t colIdx = startColIdx + colOffset;
             const std::string oldValue = dataRow < rowCount ? m_model.GetCellUtf8(dataRow, colIdx) : std::string{};
             const std::string& newValue = values[rowOffset][colOffset];
-            if (oldValue != newValue || (newRowCount > rowCount && dataRow >= rowCount && !newValue.empty())) {
+            const bool expandsTable = colIdx >= columnCount || (newRowCount > rowCount && dataRow >= rowCount);
+            if (oldValue != newValue || (expandsTable && colIdx >= oldRowSize)) {
                 deltas.push_back({.dataRow = dataRow,
                                   .col = colIdx,
                                   .oldValue = oldValue,
@@ -1780,15 +1797,35 @@ void CsvEditor::AppendRowContextMenuItems(wxMenu& menu) {
     menu.Bind(wxEVT_MENU, HandleMenuDeleteRows, deleteItem->GetId());
 }
 
-void CsvEditor::AppendColumnContextMenuItems(wxMenu& menu) {
+void CsvEditor::AppendColumnContextMenuItems(wxMenu& menu, std::optional<int> fallbackCol) {
     wxMenuItem* insertLeftItem = menu.Append(wxID_ANY, _("Insert Column Left"));
     wxMenuItem* insertRightItem = menu.Append(wxID_ANY, _("Insert Column Right"));
     wxMenuItem* deleteItem = menu.Append(wxID_ANY, _("Delete Selected Column(s)"));
-    deleteItem->Enable(CanDeleteColumns());
+    const bool hasValidFallback =
+        fallbackCol.has_value() && *fallbackCol >= 0 && *fallbackCol < m_grid->GetNumberCols();
+    deleteItem->Enable(CanDeleteColumns() || hasValidFallback);
 
-    const auto HandleMenuInsertColLeft = [this](wxCommandEvent&) { InsertColumnBefore(); };
-    const auto HandleMenuInsertColRight = [this](wxCommandEvent&) { InsertColumnAfter(); };
-    const auto HandleMenuDeleteCols = [this](wxCommandEvent&) { DeleteSelectedColumns(); };
+    const auto HandleMenuInsertColLeft = [this, fallbackCol, hasValidFallback](wxCommandEvent&) {
+        if (GetTargetCols().empty() && hasValidFallback) {
+            InsertColsAt(static_cast<std::size_t>(*fallbackCol), 1);
+            return;
+        }
+        InsertColumnBefore();
+    };
+    const auto HandleMenuInsertColRight = [this, fallbackCol, hasValidFallback](wxCommandEvent&) {
+        if (GetTargetCols().empty() && hasValidFallback) {
+            InsertColsAt(static_cast<std::size_t>(*fallbackCol) + 1, 1);
+            return;
+        }
+        InsertColumnAfter();
+    };
+    const auto HandleMenuDeleteCols = [this, fallbackCol, hasValidFallback](wxCommandEvent&) {
+        if (GetTargetCols().empty() && hasValidFallback) {
+            DeleteColumns({*fallbackCol});
+            return;
+        }
+        DeleteSelectedColumns();
+    };
 
     menu.Bind(wxEVT_MENU, HandleMenuInsertColLeft, insertLeftItem->GetId());
     menu.Bind(wxEVT_MENU, HandleMenuInsertColRight, insertRightItem->GetId());
@@ -1865,7 +1902,7 @@ void CsvEditor::HandleGridLabelRightClick(wxGridEvent& event) {
         wxMenuItem* renameItem = menu.Append(wxID_ANY, _("Rename Column Header..."));
         renameItem->Enable(HasHeaderRow());
         menu.AppendSeparator();
-        AppendColumnContextMenuItems(menu);
+        AppendColumnContextMenuItems(menu, col);
         menu.AppendSeparator();
         wxMenuItem* autoSizeItem = menu.Append(wxID_ANY, _("Auto-Size Columns"));
 

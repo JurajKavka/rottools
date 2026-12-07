@@ -104,9 +104,6 @@ void CsvTableModel::ApplyCellDeltas(std::span<const CsvCellDelta> deltas, std::s
         }
         auto& row = m_rows[delta.dataRow];
         if (delta.col >= row.size()) {
-            if (delta.newValue.empty()) {
-                continue;
-            }
             row.resize(delta.col + 1);
         }
         row[delta.col] = delta.newValue;

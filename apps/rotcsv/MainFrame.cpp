@@ -394,7 +394,7 @@ void MainFrame::HandleOpenFile(const wxFileName& filePath) {
 void MainFrame::HandleUndoMenuItemClick(wxCommandEvent&) {
     if (ContainsFocus(m_csvSourcePanel)) {
         m_csvSourcePanel->Undo();
-    } else {
+    } else if (ContainsFocus(m_csvEditor)) {
         m_csvEditor->Undo();
         m_csvEditor->FocusGrid();
     }
@@ -403,7 +403,7 @@ void MainFrame::HandleUndoMenuItemClick(wxCommandEvent&) {
 void MainFrame::HandleRedoMenuItemClick(wxCommandEvent&) {
     if (ContainsFocus(m_csvSourcePanel)) {
         m_csvSourcePanel->Redo();
-    } else {
+    } else if (ContainsFocus(m_csvEditor)) {
         m_csvEditor->Redo();
         m_csvEditor->FocusGrid();
     }
@@ -414,7 +414,7 @@ void MainFrame::HandleCopyMenuItemClick(wxCommandEvent&) {
         m_fileBrowserPanel->Copy();
     } else if (ContainsFocus(m_csvSourcePanel)) {
         m_csvSourcePanel->Copy();
-    } else {
+    } else if (ContainsFocus(m_csvEditor)) {
         m_csvEditor->Copy();
         m_csvEditor->FocusGrid();
     }
@@ -425,7 +425,7 @@ void MainFrame::HandleCutMenuItemClick(wxCommandEvent&) {
         m_fileBrowserPanel->Cut();
     } else if (ContainsFocus(m_csvSourcePanel)) {
         m_csvSourcePanel->Cut();
-    } else {
+    } else if (ContainsFocus(m_csvEditor)) {
         m_csvEditor->Cut();
         m_csvEditor->FocusGrid();
     }
@@ -436,7 +436,7 @@ void MainFrame::HandlePasteMenuItemClick(wxCommandEvent&) {
         m_fileBrowserPanel->Paste();
     } else if (ContainsFocus(m_csvSourcePanel)) {
         m_csvSourcePanel->Paste();
-    } else {
+    } else if (ContainsFocus(m_csvEditor)) {
         m_csvEditor->Paste();
         m_csvEditor->FocusGrid();
     }
@@ -445,7 +445,7 @@ void MainFrame::HandlePasteMenuItemClick(wxCommandEvent&) {
 void MainFrame::HandleSelectAllMenuItemClick(wxCommandEvent&) {
     if (ContainsFocus(m_csvSourcePanel)) {
         m_csvSourcePanel->SelectAll();
-    } else {
+    } else if (ContainsFocus(m_csvEditor)) {
         m_csvEditor->SelectAll();
         m_csvEditor->FocusGrid();
     }
@@ -476,8 +476,10 @@ void MainFrame::HandleUpdateCopyMenuItem(wxUpdateUIEvent& event) {
         event.Enable(m_fileBrowserPanel->CanCopy());
     } else if (ContainsFocus(m_csvSourcePanel)) {
         event.Enable(m_csvSourcePanel->CanCopy());
-    } else {
+    } else if (ContainsFocus(m_csvEditor)) {
         event.Enable(m_csvEditor->CanCopy());
+    } else {
+        event.Enable(false);
     }
 }
 
@@ -486,8 +488,10 @@ void MainFrame::HandleUpdateCutMenuItem(wxUpdateUIEvent& event) {
         event.Enable(m_fileBrowserPanel->CanCut());
     } else if (ContainsFocus(m_csvSourcePanel)) {
         event.Enable(m_csvSourcePanel->CanCut());
-    } else {
+    } else if (ContainsFocus(m_csvEditor)) {
         event.Enable(m_csvEditor->CanCut());
+    } else {
+        event.Enable(false);
     }
 }
 
@@ -496,8 +500,10 @@ void MainFrame::HandleUpdatePasteMenuItem(wxUpdateUIEvent& event) {
         event.Enable(m_fileBrowserPanel->CanPaste());
     } else if (ContainsFocus(m_csvSourcePanel)) {
         event.Enable(m_csvSourcePanel->CanPaste());
-    } else {
+    } else if (ContainsFocus(m_csvEditor)) {
         event.Enable(m_csvEditor->CanPaste());
+    } else {
+        event.Enable(false);
     }
 }
 

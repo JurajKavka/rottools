@@ -174,7 +174,7 @@ class CsvEditorTestFrame final : public wxFrame {
 class CsvEditorApp final : public wxApp {
    public:
     bool OnInit() override {
-        wxLog::SetActiveTarget(new wxLogStderr());
+        delete wxLog::SetActiveTarget(new wxLogStderr());
         auto* frame = new CsvEditorTestFrame();
         frame->Show(true);
         return true;

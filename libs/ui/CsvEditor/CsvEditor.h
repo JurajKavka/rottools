@@ -246,6 +246,9 @@ class CsvEditor : public wxPanel {
 
     [[nodiscard]] wxTextCtrl* GetActiveCellTextEditor() const;
     [[nodiscard]] bool ParseUtf8Csv(std::string_view utf8, CsvResult& parsed, std::size_t* errorRecordNumber) const;
+    [[nodiscard]] bool LoadCsvTextInternal(const wxString& text, LoadBehavior loadBehavior, bool resetHeaderToDefault,
+                                           std::size_t* errorRecordNumber);
+    void ApplyFirstRowAsHeaderState(bool enabled);
     void CommitActiveCellEdit();
     void ApplyCommand(std::unique_ptr<CsvEditCommand> command);
     void FinishUndoRedo(const CsvCommandOutcome& outcome);
@@ -257,7 +260,7 @@ class CsvEditor : public wxPanel {
     void UpdateSummaryLabel();
     void UpdateActionButtons();
     void AppendRowContextMenuItems(wxMenu& menu);
-    void AppendColumnContextMenuItems(wxMenu& menu);
+    void AppendColumnContextMenuItems(wxMenu& menu, std::optional<int> fallbackCol = std::nullopt);
     void NotifyDocumentChanged(ChangeReason reason, bool diskEntryChanged = false) const;
     void NotifyStatusChanged(Status status) const;
     void NotifyError(ErrorCode code, const wxFileName& filePath, std::size_t csvRecordNumber = 0) const;
@@ -270,6 +273,7 @@ class CsvEditor : public wxPanel {
     [[nodiscard]] std::vector<std::pair<int, int>> GetTargetViewCells() const;
     void InsertRowsAt(std::size_t dataPos, std::size_t count);
     void InsertColsAt(std::size_t colPos, std::size_t count);
+    void DeleteColumns(const std::vector<int>& cols);
     void RenameHeaderColumn(int col);
     void PasteRangeAt(int startViewRow, int startCol, const std::vector<std::vector<std::string>>& values);
 

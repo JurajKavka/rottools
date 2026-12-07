@@ -47,7 +47,7 @@ void CsvBatchCellsCommand::Revert(CsvTableModel& model, CsvTableObserver& observ
 
 bool CsvBatchCellsCommand::AffectsFirstRowOrColumns() const noexcept {
     return std::ranges::any_of(m_deltas, [](const CsvCellDelta& delta) { return delta.dataRow == 0; }) ||
-           m_oldRowCount != m_newRowCount;
+           m_oldRowCount != m_newRowCount || m_oldColCount != m_newColCount;
 }
 
 CsvCellCoord CsvBatchCellsCommand::PreferredFocusCell() const noexcept {
