@@ -13,8 +13,12 @@
 #include <vector>
 
 #include "CsvParser.h"
+#include "CsvTableModel.h"
+#include "CsvUndoManager.h"
 #include "HelperFunctions.h"
 
+class CsvEditCommand;
+class CsvGridTable;
 class wxButton;
 class wxCheckBox;
 class wxCommandEvent;
@@ -212,18 +216,6 @@ class CsvEditor : public wxPanel {
     void HandleDocumentWatcherChange();
 
    private:
-    class CsvGridTable;
-    class EditCommand;
-    class SetCellCommand;
-    class BatchCellsCommand;
-    class InsertRowsCommand;
-    class DeleteRowsCommand;
-    class InsertColsCommand;
-    class DeleteColsCommand;
-    class ReplaceAllDataCommand;
-
-    friend class CsvGridTable;
-
     Callbacks m_callbacks;
     wxCheckBox* m_firstRowAsHeaderCheckBox = nullptr;
     wxButton* m_addRowButton = nullptr;
@@ -234,17 +226,14 @@ class CsvEditor : public wxPanel {
     wxGrid* m_grid = nullptr;
     CsvGridTable* m_table = nullptr;
 
-    std::vector<std::vector<std::string>> m_rows;
-    std::size_t m_columnCount = 0;
+    CsvTableModel m_model;
     bool m_firstRowAsHeader = true;
     char m_delimiter = ',';
     CsvLineEnding m_lineEnding = DefaultCsvLineEnding();
     wxFileName m_currentFile;
     wxString m_loadedText;
 
-    std::vector<std::unique_ptr<EditCommand>> m_undoStack;
-    std::size_t m_undoIndex = 0;
-    std::optional<std::size_t> m_savePointIndex = 0;
+    CsvUndoManager m_undoManager;
 
     int m_defaultColLabelHeight = 0;
     int m_defaultRowHeight = 0;
@@ -253,24 +242,20 @@ class CsvEditor : public wxPanel {
     [[nodiscard]] int GetViewRowCount() const noexcept;
     [[nodiscard]] std::size_t ViewRowToDataRow(int viewRow) const noexcept;
     [[nodiscard]] std::optional<int> DataRowToViewRow(std::size_t dataRow) const noexcept;
-    [[nodiscard]] std::string GetCellUtf8(std::size_t dataRow, std::size_t col) const;
     [[nodiscard]] wxString GetCellWxString(std::size_t dataRow, std::size_t col) const;
 
     [[nodiscard]] wxTextCtrl* GetActiveCellTextEditor() const;
     [[nodiscard]] bool ParseUtf8Csv(std::string_view utf8, CsvResult& parsed, std::size_t* errorRecordNumber) const;
     void CommitActiveCellEdit();
-    void PushUndoCommand(std::unique_ptr<EditCommand> command);
-    void ApplyCommand(std::unique_ptr<EditCommand> command);
-    void FinishUndoRedo(const EditCommand& command);
-    void RecordInteractiveCellEdit(int viewRow, int col, const wxString& value);
+    void ApplyCommand(std::unique_ptr<CsvEditCommand> command);
+    void FinishUndoRedo(const CsvCommandOutcome& outcome);
+    void HandleGridTableCellEdited(int viewRow, int col, const wxString& value);
     void ReplaceRowsWithCommand(std::vector<std::vector<std::string>> rows, std::size_t columnCount);
     void ResetTableModel(std::vector<std::vector<std::string>> rows, std::size_t columnCount,
                          LoadBehavior loadBehavior);
-    void SyncGridDimensions(int oldViewRows, int oldCols, int newViewRows, int newCols);
     void UpdateColumnLabels();
     void UpdateSummaryLabel();
     void UpdateActionButtons();
-    void ClearUndoHistory();
     void AppendRowContextMenuItems(wxMenu& menu);
     void AppendColumnContextMenuItems(wxMenu& menu);
     void NotifyDocumentChanged(ChangeReason reason, bool diskEntryChanged = false) const;

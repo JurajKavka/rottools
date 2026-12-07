@@ -1,5 +1,11 @@
 # rottools::ui_csveditor — reusable fast virtualized CSV table editor panel.
-add_library(rottools_ui_csveditor STATIC CsvEditor.cpp)
+add_library(rottools_ui_csveditor STATIC
+    CsvEditCommand.cpp
+    CsvEditor.cpp
+    CsvGridTable.cpp
+    CsvTableModel.cpp
+    CsvUndoManager.cpp
+)
 add_library(rottools::ui_csveditor ALIAS rottools_ui_csveditor)
 
 target_include_directories(rottools_ui_csveditor PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

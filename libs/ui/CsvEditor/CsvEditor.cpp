@@ -20,6 +20,9 @@
 #include <set>
 #include <utility>
 
+#include "CsvEditCommand.h"
+#include "CsvGridTable.h"
+
 namespace {
 constexpr int kRowsToMeasure = 200;
 constexpr int kMinColumnWidthDip = 96;
@@ -103,530 +106,104 @@ std::vector<std::vector<std::string>> ParseClipboardTsv(const wxString& text) {
     fallbackRows.push_back(std::move(currentRow));
     return fallbackRows;
 }
-}  // namespace
 
-class CsvEditor::CsvGridTable final : public wxGridTableBase {
+class WxCsvGridObserver final : public CsvTableObserver {
    public:
-    explicit CsvGridTable(CsvEditor& editor) : m_editor(editor) {}
+    WxCsvGridObserver(wxGrid* grid, wxGridTableBase* table, bool firstRowAsHeader)
+        : m_grid(grid), m_table(table), m_firstRowAsHeader(firstRowAsHeader) {}
 
-    int GetNumberRows() override {
-        return m_editor.GetViewRowCount();
+    void NotifyTableReset(std::size_t oldDataRows, std::size_t oldCols, std::size_t newDataRows,
+                          std::size_t newCols) override {
+        SyncViewDimensions(GetCsvViewRowCount(oldDataRows, m_firstRowAsHeader), static_cast<int>(oldCols),
+                           GetCsvViewRowCount(newDataRows, m_firstRowAsHeader), static_cast<int>(newCols));
     }
 
-    int GetNumberCols() override {
-        return static_cast<int>(m_editor.m_columnCount);
-    }
-
-    wxString GetValue(int row, int col) override {
-        if (row < 0 || col < 0 || row >= GetNumberRows() || col >= GetNumberCols()) {
-            return {};
-        }
-        const std::size_t dataRow = m_editor.ViewRowToDataRow(row);
-        return m_editor.GetCellWxString(dataRow, static_cast<std::size_t>(col));
-    }
-
-    void SetValue(int row, int col, const wxString& value) override {
-        m_editor.RecordInteractiveCellEdit(row, col, value);
-    }
-
-    wxString GetColLabelValue(int col) override {
-        if (col >= 0 && m_editor.HasHeaderRow()) {
-            const auto colIndex = static_cast<std::size_t>(col);
-            if (colIndex < m_editor.m_rows[0].size() && !m_editor.m_rows[0][colIndex].empty()) {
-                const std::string& header = m_editor.m_rows[0][colIndex];
-                return wxString::FromUTF8(header.data(), header.size());
-            }
-        }
-        return wxString::Format("%d", col + 1);
-    }
-
-    wxString GetRowLabelValue(int row) override {
-        return wxString::Format("%d", row + 1);
-    }
-
-    bool CanMeasureColUsingSameAttr(int col) const override {
-        (void)col;
-        return true;
-    }
-
-   private:
-    CsvEditor& m_editor;
-};
-
-class CsvEditor::EditCommand {
-   public:
-    virtual ~EditCommand() = default;
-    virtual void Apply(CsvEditor& editor) = 0;
-    virtual void Revert(CsvEditor& editor) = 0;
-    [[nodiscard]] virtual bool TouchesHeaderRow() const noexcept {
-        return false;
-    }
-    [[nodiscard]] virtual std::pair<int, int> PreferredFocusCell(const CsvEditor& editor) const {
-        (void)editor;
-        return {0, 0};
-    }
-};
-
-class CsvEditor::SetCellCommand final : public EditCommand {
-   public:
-    SetCellCommand(std::size_t dataRow, std::size_t col, std::string oldValue, std::string newValue,
-                   std::size_t oldRowSize)
-        : m_dataRow(dataRow),
-          m_col(col),
-          m_oldValue(std::move(oldValue)),
-          m_newValue(std::move(newValue)),
-          m_oldRowSize(oldRowSize) {}
-
-    void Apply(CsvEditor& editor) override {
-        if (m_dataRow >= editor.m_rows.size()) {
-            return;
-        }
-        auto& row = editor.m_rows[m_dataRow];
-        if (m_col >= row.size()) {
-            if (m_newValue.empty()) {
-                return;
-            }
-            row.resize(m_col + 1);
-        }
-        row[m_col] = m_newValue;
-    }
-
-    void Revert(CsvEditor& editor) override {
-        if (m_dataRow >= editor.m_rows.size()) {
-            return;
-        }
-        auto& row = editor.m_rows[m_dataRow];
-        if (m_col < m_oldRowSize && m_col < row.size()) {
-            row[m_col] = m_oldValue;
-        }
-        row.resize(m_oldRowSize);
-    }
-
-    bool TouchesHeaderRow() const noexcept override {
-        return m_dataRow == 0;
-    }
-
-    std::pair<int, int> PreferredFocusCell(const CsvEditor& editor) const override {
-        const auto viewRow = editor.DataRowToViewRow(m_dataRow);
-        return {viewRow.value_or(0), static_cast<int>(m_col)};
-    }
-
-   private:
-    std::size_t m_dataRow = 0;
-    std::size_t m_col = 0;
-    std::string m_oldValue;
-    std::string m_newValue;
-    std::size_t m_oldRowSize = 0;
-};
-
-class CsvEditor::BatchCellsCommand final : public EditCommand {
-   public:
-    struct CellDelta {
-        std::size_t dataRow = 0;
-        std::size_t col = 0;
-        std::string oldValue;
-        std::string newValue;
-        std::size_t oldRowSize = 0;
-    };
-
-    BatchCellsCommand(std::vector<CellDelta> deltas, std::size_t oldRowCount, std::size_t newRowCount,
-                      std::size_t oldColCount, std::size_t newColCount)
-        : m_deltas(std::move(deltas)),
-          m_oldRowCount(oldRowCount),
-          m_newRowCount(newRowCount),
-          m_oldColCount(oldColCount),
-          m_newColCount(newColCount) {}
-
-    void Apply(CsvEditor& editor) override {
-        const int oldViewRows = editor.GetViewRowCount();
-        const int oldCols = static_cast<int>(editor.m_columnCount);
-
-        if (m_newRowCount > editor.m_rows.size()) {
-            editor.m_rows.resize(m_newRowCount);
-        }
-        editor.m_columnCount = m_newColCount;
-
-        for (const CellDelta& delta : m_deltas) {
-            if (delta.dataRow >= editor.m_rows.size()) {
-                continue;
-            }
-            auto& row = editor.m_rows[delta.dataRow];
-            if (delta.col >= row.size()) {
-                if (delta.newValue.empty()) {
-                    continue;
-                }
-                row.resize(delta.col + 1);
-            }
-            row[delta.col] = delta.newValue;
-        }
-
-        editor.SyncGridDimensions(oldViewRows, oldCols, editor.GetViewRowCount(),
-                                  static_cast<int>(editor.m_columnCount));
-    }
-
-    void Revert(CsvEditor& editor) override {
-        const int oldViewRows = editor.GetViewRowCount();
-        const int oldCols = static_cast<int>(editor.m_columnCount);
-
-        for (auto it = m_deltas.rbegin(); it != m_deltas.rend(); ++it) {
-            const CellDelta& delta = *it;
-            if (delta.dataRow >= editor.m_rows.size()) {
-                continue;
-            }
-            auto& row = editor.m_rows[delta.dataRow];
-            if (delta.col < delta.oldRowSize && delta.col < row.size()) {
-                row[delta.col] = delta.oldValue;
-            }
-            row.resize(delta.oldRowSize);
-        }
-        editor.m_rows.resize(m_oldRowCount);
-        editor.m_columnCount = m_oldColCount;
-
-        editor.SyncGridDimensions(oldViewRows, oldCols, editor.GetViewRowCount(),
-                                  static_cast<int>(editor.m_columnCount));
-    }
-
-    bool TouchesHeaderRow() const noexcept override {
-        return std::ranges::any_of(m_deltas, [](const CellDelta& delta) { return delta.dataRow == 0; }) ||
-               m_oldRowCount != m_newRowCount;
-    }
-
-    std::pair<int, int> PreferredFocusCell(const CsvEditor& editor) const override {
-        if (m_deltas.empty()) {
-            return {0, 0};
-        }
-        const auto viewRow = editor.DataRowToViewRow(m_deltas.front().dataRow);
-        return {viewRow.value_or(0), static_cast<int>(m_deltas.front().col)};
-    }
-
-   private:
-    std::vector<CellDelta> m_deltas;
-    std::size_t m_oldRowCount = 0;
-    std::size_t m_newRowCount = 0;
-    std::size_t m_oldColCount = 0;
-    std::size_t m_newColCount = 0;
-};
-
-class CsvEditor::InsertRowsCommand final : public EditCommand {
-   public:
-    InsertRowsCommand(std::size_t dataPos, std::size_t count, std::size_t oldColCount, std::size_t newColCount)
-        : m_dataPos(dataPos), m_count(count), m_oldColCount(oldColCount), m_newColCount(newColCount) {}
-
-    void Apply(CsvEditor& editor) override {
-        const int oldViewRows = editor.GetViewRowCount();
-        const int oldCols = static_cast<int>(editor.m_columnCount);
-
-        editor.m_columnCount = m_newColCount;
-        std::vector<std::vector<std::string>> inserted(m_count, std::vector<std::string>(m_newColCount));
-        const std::size_t clampedPos = std::min(m_dataPos, editor.m_rows.size());
-        editor.m_rows.insert(editor.m_rows.begin() + static_cast<std::ptrdiff_t>(clampedPos),
-                             std::make_move_iterator(inserted.begin()), std::make_move_iterator(inserted.end()));
-
-        const int newViewRows = editor.GetViewRowCount();
-        const int newCols = static_cast<int>(editor.m_columnCount);
+    void NotifyRowsInserted(std::size_t oldDataRows, std::size_t oldCols, std::size_t dataPos, std::size_t count,
+                            std::size_t newDataRows, std::size_t newCols) override {
+        (void)count;
+        const int oldViewRows = GetCsvViewRowCount(oldDataRows, m_firstRowAsHeader);
+        const int newViewRows = GetCsvViewRowCount(newDataRows, m_firstRowAsHeader);
         if (oldCols != newCols) {
-            editor.SyncGridDimensions(oldViewRows, oldCols, newViewRows, newCols);
+            SyncViewDimensions(oldViewRows, static_cast<int>(oldCols), newViewRows, static_cast<int>(newCols));
+            return;
+        }
+        if (newViewRows > oldViewRows) {
+            const int viewPos =
+                m_firstRowAsHeader ? (dataPos == 0 ? 0 : static_cast<int>(dataPos - 1)) : static_cast<int>(dataPos);
+            m_grid->ProcessTableMessage(
+                wxGridTableMessage(m_table, wxGRIDTABLE_NOTIFY_ROWS_INSERTED, viewPos, newViewRows - oldViewRows));
+        }
+    }
+
+    void NotifyRowsErased(std::size_t oldDataRows, std::size_t oldCols, std::size_t dataPos, std::size_t count,
+                          std::size_t newDataRows, std::size_t newCols) override {
+        (void)count;
+        const int oldViewRows = GetCsvViewRowCount(oldDataRows, m_firstRowAsHeader);
+        const int newViewRows = GetCsvViewRowCount(newDataRows, m_firstRowAsHeader);
+        if (oldCols != newCols) {
+            SyncViewDimensions(oldViewRows, static_cast<int>(oldCols), newViewRows, static_cast<int>(newCols));
+            return;
+        }
+        if (newViewRows < oldViewRows) {
+            const int viewPos =
+                m_firstRowAsHeader ? (dataPos == 0 ? 0 : static_cast<int>(dataPos - 1)) : static_cast<int>(dataPos);
+            m_grid->ProcessTableMessage(
+                wxGridTableMessage(m_table, wxGRIDTABLE_NOTIFY_ROWS_DELETED, viewPos, oldViewRows - newViewRows));
+        }
+    }
+
+    void NotifyColumnsInserted(std::size_t oldDataRows, std::size_t oldCols, std::size_t colPos, std::size_t count,
+                               std::size_t newDataRows, std::size_t newCols) override {
+        const int oldViewRows = GetCsvViewRowCount(oldDataRows, m_firstRowAsHeader);
+        const int newViewRows = GetCsvViewRowCount(newDataRows, m_firstRowAsHeader);
+        if (oldViewRows != newViewRows) {
+            SyncViewDimensions(oldViewRows, static_cast<int>(oldCols), newViewRows, static_cast<int>(newCols));
+            return;
+        }
+        if (count > 0) {
+            m_grid->ProcessTableMessage(wxGridTableMessage(m_table, wxGRIDTABLE_NOTIFY_COLS_INSERTED,
+                                                           static_cast<int>(colPos), static_cast<int>(count)));
+        }
+    }
+
+    void NotifyColumnsErased(std::size_t oldDataRows, std::size_t oldCols, std::size_t colPos, std::size_t count,
+                             std::size_t newDataRows, std::size_t newCols) override {
+        const int oldViewRows = GetCsvViewRowCount(oldDataRows, m_firstRowAsHeader);
+        const int newViewRows = GetCsvViewRowCount(newDataRows, m_firstRowAsHeader);
+        if (oldViewRows != newViewRows) {
+            SyncViewDimensions(oldViewRows, static_cast<int>(oldCols), newViewRows, static_cast<int>(newCols));
+            return;
+        }
+        if (count > 0) {
+            m_grid->ProcessTableMessage(wxGridTableMessage(m_table, wxGRIDTABLE_NOTIFY_COLS_DELETED,
+                                                           static_cast<int>(colPos), static_cast<int>(count)));
+        }
+    }
+
+   private:
+    void SyncViewDimensions(int oldViewRows, int oldCols, int newViewRows, int newCols) const {
+        if (newViewRows < oldViewRows) {
+            m_grid->ProcessTableMessage(
+                wxGridTableMessage(m_table, wxGRIDTABLE_NOTIFY_ROWS_DELETED, newViewRows, oldViewRows - newViewRows));
         } else if (newViewRows > oldViewRows) {
-            const int viewPos = editor.DataRowToViewRow(clampedPos).value_or(0);
-            editor.m_grid->ProcessTableMessage(wxGridTableMessage(editor.m_table, wxGRIDTABLE_NOTIFY_ROWS_INSERTED,
-                                                                  viewPos, newViewRows - oldViewRows));
+            m_grid->ProcessTableMessage(
+                wxGridTableMessage(m_table, wxGRIDTABLE_NOTIFY_ROWS_APPENDED, newViewRows - oldViewRows));
+        }
+
+        if (newCols < oldCols) {
+            m_grid->ProcessTableMessage(
+                wxGridTableMessage(m_table, wxGRIDTABLE_NOTIFY_COLS_DELETED, newCols, oldCols - newCols));
+        } else if (newCols > oldCols) {
+            m_grid->ProcessTableMessage(
+                wxGridTableMessage(m_table, wxGRIDTABLE_NOTIFY_COLS_APPENDED, newCols - oldCols));
         }
     }
 
-    void Revert(CsvEditor& editor) override {
-        const int oldViewRows = editor.GetViewRowCount();
-        const int oldCols = static_cast<int>(editor.m_columnCount);
-
-        const std::size_t clampedPos = std::min(m_dataPos, editor.m_rows.size());
-        const std::size_t removeCount = std::min(m_count, editor.m_rows.size() - clampedPos);
-        const auto start = editor.m_rows.begin() + static_cast<std::ptrdiff_t>(clampedPos);
-        const int viewPos = editor.DataRowToViewRow(clampedPos).value_or(0);
-        editor.m_rows.erase(start, start + static_cast<std::ptrdiff_t>(removeCount));
-        editor.m_columnCount = m_oldColCount;
-
-        const int newViewRows = editor.GetViewRowCount();
-        const int newCols = static_cast<int>(editor.m_columnCount);
-        if (oldCols != newCols) {
-            editor.SyncGridDimensions(oldViewRows, oldCols, newViewRows, newCols);
-        } else if (newViewRows < oldViewRows) {
-            editor.m_grid->ProcessTableMessage(wxGridTableMessage(editor.m_table, wxGRIDTABLE_NOTIFY_ROWS_DELETED,
-                                                                  viewPos, oldViewRows - newViewRows));
-        }
-    }
-
-    bool TouchesHeaderRow() const noexcept override {
-        return m_dataPos == 0;
-    }
-
-    std::pair<int, int> PreferredFocusCell(const CsvEditor& editor) const override {
-        return {editor.DataRowToViewRow(m_dataPos).value_or(0), 0};
-    }
-
-   private:
-    std::size_t m_dataPos = 0;
-    std::size_t m_count = 0;
-    std::size_t m_oldColCount = 0;
-    std::size_t m_newColCount = 0;
+    wxGrid* m_grid = nullptr;
+    wxGridTableBase* m_table = nullptr;
+    bool m_firstRowAsHeader = true;
 };
-
-class CsvEditor::DeleteRowsCommand final : public EditCommand {
-   public:
-    explicit DeleteRowsCommand(std::vector<std::pair<std::size_t, std::vector<std::string>>> deletedRows)
-        : m_deletedRows(std::move(deletedRows)) {}
-
-    void Apply(CsvEditor& editor) override {
-        for (auto it = m_deletedRows.rbegin(); it != m_deletedRows.rend(); ++it) {
-            const std::size_t dataRow = it->first;
-            if (dataRow >= editor.m_rows.size()) {
-                continue;
-            }
-            const auto viewRow = editor.DataRowToViewRow(dataRow);
-            editor.m_rows.erase(editor.m_rows.begin() + static_cast<std::ptrdiff_t>(dataRow));
-            if (viewRow.has_value()) {
-                editor.m_grid->ProcessTableMessage(
-                    wxGridTableMessage(editor.m_table, wxGRIDTABLE_NOTIFY_ROWS_DELETED, *viewRow, 1));
-            }
-        }
-    }
-
-    void Revert(CsvEditor& editor) override {
-        for (const auto& [dataRow, rowValues] : m_deletedRows) {
-            const std::size_t insertPos = std::min(dataRow, editor.m_rows.size());
-            editor.m_rows.insert(editor.m_rows.begin() + static_cast<std::ptrdiff_t>(insertPos), rowValues);
-            if (const auto viewRow = editor.DataRowToViewRow(insertPos); viewRow.has_value()) {
-                editor.m_grid->ProcessTableMessage(
-                    wxGridTableMessage(editor.m_table, wxGRIDTABLE_NOTIFY_ROWS_INSERTED, *viewRow, 1));
-            }
-        }
-    }
-
-    bool TouchesHeaderRow() const noexcept override {
-        return std::ranges::any_of(m_deletedRows, [](const auto& entry) { return entry.first == 0; });
-    }
-
-    std::pair<int, int> PreferredFocusCell(const CsvEditor& editor) const override {
-        if (m_deletedRows.empty()) {
-            return {0, 0};
-        }
-        return {editor.DataRowToViewRow(m_deletedRows.front().first).value_or(0), 0};
-    }
-
-   private:
-    std::vector<std::pair<std::size_t, std::vector<std::string>>> m_deletedRows;
-};
-
-class CsvEditor::InsertColsCommand final : public EditCommand {
-   public:
-    InsertColsCommand(std::size_t colPos, std::size_t count, std::size_t oldRowCount, std::size_t newRowCount,
-                      std::vector<std::size_t> oldRowSizes)
-        : m_colPos(colPos),
-          m_count(count),
-          m_oldRowCount(oldRowCount),
-          m_newRowCount(newRowCount),
-          m_oldRowSizes(std::move(oldRowSizes)) {}
-
-    void Apply(CsvEditor& editor) override {
-        const int oldViewRows = editor.GetViewRowCount();
-        const int oldCols = static_cast<int>(editor.m_columnCount);
-
-        if (m_newRowCount > editor.m_rows.size()) {
-            editor.m_rows.resize(m_newRowCount);
-        }
-        for (auto& row : editor.m_rows) {
-            if (row.size() < m_colPos) {
-                row.resize(m_colPos);
-            }
-            row.insert(row.begin() + static_cast<std::ptrdiff_t>(m_colPos), m_count, std::string{});
-        }
-        editor.m_columnCount += m_count;
-
-        const int newViewRows = editor.GetViewRowCount();
-        const int newCols = static_cast<int>(editor.m_columnCount);
-        if (oldViewRows != newViewRows) {
-            editor.SyncGridDimensions(oldViewRows, oldCols, newViewRows, newCols);
-        } else {
-            editor.m_grid->ProcessTableMessage(wxGridTableMessage(editor.m_table, wxGRIDTABLE_NOTIFY_COLS_INSERTED,
-                                                                  static_cast<int>(m_colPos),
-                                                                  static_cast<int>(m_count)));
-        }
-    }
-
-    void Revert(CsvEditor& editor) override {
-        const int oldViewRows = editor.GetViewRowCount();
-        const int oldCols = static_cast<int>(editor.m_columnCount);
-
-        for (std::size_t rowIdx = 0; rowIdx < editor.m_rows.size(); ++rowIdx) {
-            auto& row = editor.m_rows[rowIdx];
-            if (row.size() > m_colPos) {
-                const std::size_t eraseCount = std::min(m_count, row.size() - m_colPos);
-                const auto start = row.begin() + static_cast<std::ptrdiff_t>(m_colPos);
-                row.erase(start, start + static_cast<std::ptrdiff_t>(eraseCount));
-            }
-            if (rowIdx < m_oldRowSizes.size()) {
-                row.resize(m_oldRowSizes[rowIdx]);
-            }
-        }
-        editor.m_rows.resize(m_oldRowCount);
-        editor.m_columnCount = editor.m_columnCount >= m_count ? editor.m_columnCount - m_count : 0;
-
-        const int newViewRows = editor.GetViewRowCount();
-        const int newCols = static_cast<int>(editor.m_columnCount);
-        if (oldViewRows != newViewRows) {
-            editor.SyncGridDimensions(oldViewRows, oldCols, newViewRows, newCols);
-        } else {
-            editor.m_grid->ProcessTableMessage(wxGridTableMessage(editor.m_table, wxGRIDTABLE_NOTIFY_COLS_DELETED,
-                                                                  static_cast<int>(m_colPos),
-                                                                  static_cast<int>(m_count)));
-        }
-    }
-
-    bool TouchesHeaderRow() const noexcept override {
-        return true;
-    }
-
-    std::pair<int, int> PreferredFocusCell(const CsvEditor& editor) const override {
-        (void)editor;
-        return {0, static_cast<int>(m_colPos)};
-    }
-
-   private:
-    std::size_t m_colPos = 0;
-    std::size_t m_count = 0;
-    std::size_t m_oldRowCount = 0;
-    std::size_t m_newRowCount = 0;
-    std::vector<std::size_t> m_oldRowSizes;
-};
-
-class CsvEditor::DeleteColsCommand final : public EditCommand {
-   public:
-    DeleteColsCommand(std::vector<std::size_t> cols, std::vector<std::vector<std::optional<std::string>>> savedValues,
-                      std::size_t oldRowCount)
-        : m_cols(std::move(cols)), m_savedValues(std::move(savedValues)), m_oldRowCount(oldRowCount) {}
-
-    void Apply(CsvEditor& editor) override {
-        const int oldViewRows = editor.GetViewRowCount();
-        const int oldCols = static_cast<int>(editor.m_columnCount);
-
-        for (auto it = m_cols.rbegin(); it != m_cols.rend(); ++it) {
-            const std::size_t col = *it;
-            for (auto& row : editor.m_rows) {
-                if (col < row.size()) {
-                    row.erase(row.begin() + static_cast<std::ptrdiff_t>(col));
-                }
-            }
-            if (editor.m_columnCount > 0) {
-                --editor.m_columnCount;
-            }
-            if (editor.m_columnCount > 0) {
-                editor.m_grid->ProcessTableMessage(
-                    wxGridTableMessage(editor.m_table, wxGRIDTABLE_NOTIFY_COLS_DELETED, static_cast<int>(col), 1));
-            }
-        }
-
-        if (editor.m_columnCount == 0) {
-            editor.m_rows.clear();
-            const int currentCols = editor.m_grid->GetNumberCols();
-            editor.SyncGridDimensions(oldViewRows, currentCols, 0, 0);
-            (void)oldCols;
-        }
-    }
-
-    void Revert(CsvEditor& editor) override {
-        if (editor.m_columnCount == 0 && editor.m_rows.empty() && m_oldRowCount > 0) {
-            const int oldViewRows = editor.GetViewRowCount();
-            const int oldCols = static_cast<int>(editor.m_columnCount);
-            editor.m_rows.resize(m_oldRowCount);
-            for (std::size_t colIdx = 0; colIdx < m_cols.size(); ++colIdx) {
-                const std::size_t col = m_cols[colIdx];
-                for (std::size_t rowIdx = 0; rowIdx < editor.m_rows.size() && rowIdx < m_savedValues.size(); ++rowIdx) {
-                    if (colIdx < m_savedValues[rowIdx].size() && m_savedValues[rowIdx][colIdx].has_value()) {
-                        auto& row = editor.m_rows[rowIdx];
-                        const std::size_t insertPos = std::min(col, row.size());
-                        row.insert(row.begin() + static_cast<std::ptrdiff_t>(insertPos),
-                                   *m_savedValues[rowIdx][colIdx]);
-                    }
-                }
-                ++editor.m_columnCount;
-            }
-            editor.SyncGridDimensions(oldViewRows, oldCols, editor.GetViewRowCount(),
-                                      static_cast<int>(editor.m_columnCount));
-            return;
-        }
-
-        for (std::size_t colIdx = 0; colIdx < m_cols.size(); ++colIdx) {
-            const std::size_t col = m_cols[colIdx];
-            for (std::size_t rowIdx = 0; rowIdx < editor.m_rows.size() && rowIdx < m_savedValues.size(); ++rowIdx) {
-                if (colIdx < m_savedValues[rowIdx].size() && m_savedValues[rowIdx][colIdx].has_value()) {
-                    auto& row = editor.m_rows[rowIdx];
-                    const std::size_t insertPos = std::min(col, row.size());
-                    row.insert(row.begin() + static_cast<std::ptrdiff_t>(insertPos), *m_savedValues[rowIdx][colIdx]);
-                }
-            }
-            ++editor.m_columnCount;
-            editor.m_grid->ProcessTableMessage(
-                wxGridTableMessage(editor.m_table, wxGRIDTABLE_NOTIFY_COLS_INSERTED, static_cast<int>(col), 1));
-        }
-    }
-
-    bool TouchesHeaderRow() const noexcept override {
-        return true;
-    }
-
-    std::pair<int, int> PreferredFocusCell(const CsvEditor& editor) const override {
-        (void)editor;
-        if (m_cols.empty()) {
-            return {0, 0};
-        }
-        return {0, static_cast<int>(m_cols.front())};
-    }
-
-   private:
-    std::vector<std::size_t> m_cols;
-    std::vector<std::vector<std::optional<std::string>>> m_savedValues;
-    std::size_t m_oldRowCount = 0;
-};
-
-class CsvEditor::ReplaceAllDataCommand final : public EditCommand {
-   public:
-    ReplaceAllDataCommand(std::vector<std::vector<std::string>> targetRows, std::size_t targetColCount,
-                          bool coalescable = false)
-        : m_snapshotRows(std::move(targetRows)), m_snapshotColCount(targetColCount), m_coalescable(coalescable) {}
-
-    void Apply(CsvEditor& editor) override {
-        SwapState(editor);
-    }
-
-    void Revert(CsvEditor& editor) override {
-        SwapState(editor);
-    }
-
-    [[nodiscard]] bool IsCoalescable() const noexcept {
-        return m_coalescable;
-    }
-
-    [[nodiscard]] bool MatchesSnapshot(const std::vector<std::vector<std::string>>& rows,
-                                       std::size_t colCount) const noexcept {
-        return m_snapshotColCount == colCount && m_snapshotRows == rows;
-    }
-
-    bool TouchesHeaderRow() const noexcept override {
-        return true;
-    }
-
-   private:
-    void SwapState(CsvEditor& editor) {
-        const int oldViewRows = editor.GetViewRowCount();
-        const int oldCols = static_cast<int>(editor.m_columnCount);
-        std::swap(editor.m_rows, m_snapshotRows);
-        std::swap(editor.m_columnCount, m_snapshotColCount);
-        editor.SyncGridDimensions(oldViewRows, oldCols, editor.GetViewRowCount(),
-                                  static_cast<int>(editor.m_columnCount));
-    }
-
-    std::vector<std::vector<std::string>> m_snapshotRows;
-    std::size_t m_snapshotColCount = 0;
-    bool m_coalescable = false;
-};
+}  // namespace
 
 CsvEditor::CsvEditor(wxWindow* parent) : CsvEditor(parent, {}) {}
 
@@ -662,7 +239,8 @@ CsvEditor::CsvEditor(wxWindow* parent, Callbacks callbacks) : wxPanel(parent), m
     rootSizer->Add(toolbarPanel, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP | wxBOTTOM, FromDIP(6));
 
     m_grid = new wxGrid(this, wxID_ANY);
-    m_table = new CsvGridTable(*this);
+    m_table =
+        new CsvGridTable(m_model, m_firstRowAsHeader, std::bind_front(&CsvEditor::HandleGridTableCellEdited, this));
     m_grid->SetTable(m_table, true, wxGrid::wxGridSelectCells);
     m_grid->EnableEditing(true);
     m_grid->EnableGridLines(true);
@@ -725,43 +303,23 @@ CsvEditor::~CsvEditor() {
 }
 
 bool CsvEditor::HasHeaderRow() const noexcept {
-    return m_firstRowAsHeader && !m_rows.empty();
+    return HasCsvViewHeaderRow(m_model.RowCount(), m_firstRowAsHeader);
 }
 
 int CsvEditor::GetViewRowCount() const noexcept {
-    if (m_rows.empty()) {
-        return 0;
-    }
-    return static_cast<int>(HasHeaderRow() ? m_rows.size() - 1 : m_rows.size());
+    return GetCsvViewRowCount(m_model.RowCount(), m_firstRowAsHeader);
 }
 
 std::size_t CsvEditor::ViewRowToDataRow(int viewRow) const noexcept {
-    const std::size_t base = HasHeaderRow() ? 1U : 0U;
-    return static_cast<std::size_t>(std::max(0, viewRow)) + base;
+    return CsvViewRowToDataRow(viewRow, m_model.RowCount(), m_firstRowAsHeader);
 }
 
 std::optional<int> CsvEditor::DataRowToViewRow(std::size_t dataRow) const noexcept {
-    if (HasHeaderRow()) {
-        if (dataRow == 0) {
-            return std::nullopt;
-        }
-        return static_cast<int>(dataRow - 1);
-    }
-    return static_cast<int>(dataRow);
-}
-
-std::string CsvEditor::GetCellUtf8(std::size_t dataRow, std::size_t col) const {
-    if (dataRow >= m_rows.size() || col >= m_rows[dataRow].size()) {
-        return {};
-    }
-    return m_rows[dataRow][col];
+    return CsvDataRowToViewRow(dataRow, m_model.RowCount(), m_firstRowAsHeader);
 }
 
 wxString CsvEditor::GetCellWxString(std::size_t dataRow, std::size_t col) const {
-    if (dataRow >= m_rows.size() || col >= m_rows[dataRow].size()) {
-        return {};
-    }
-    const std::string& field = m_rows[dataRow][col];
+    const std::string field = m_model.GetCellUtf8(dataRow, col);
     return wxString::FromUTF8(field.data(), field.size());
 }
 
@@ -789,7 +347,7 @@ void CsvEditor::DiscardDocument() {
     std::vector<std::vector<std::string>> initialRows(kDefaultNewDocumentRows,
                                                       std::vector<std::string>(kDefaultNewDocumentCols));
     ResetTableModel(std::move(initialRows), kDefaultNewDocumentCols, LoadBehavior::ResetToTop);
-    ClearUndoHistory();
+    m_undoManager.Clear();
     RequestDocumentWatch();
     NotifyDocumentChanged(ChangeReason::NewDocument);
 }
@@ -978,7 +536,7 @@ bool CsvEditor::LoadCsvText(const wxString& text, LoadBehavior loadBehavior, std
 
     m_lineEnding = DetectCsvLineEnding(utf8);
     ResetTableModel(std::move(parsed.rows), parsed.columnCount, loadBehavior);
-    ClearUndoHistory();
+    m_undoManager.Clear();
     return true;
 }
 
@@ -992,7 +550,7 @@ bool CsvEditor::ReplaceCsvFromSource(const wxString& text, std::size_t* errorRec
     }
 
     m_lineEnding = DetectCsvLineEnding(utf8);
-    if (parsed.rows == m_rows && parsed.columnCount == m_columnCount) {
+    if (parsed.rows == m_model.Rows() && parsed.columnCount == m_model.ColumnCount()) {
         return true;
     }
 
@@ -1010,12 +568,12 @@ void CsvEditor::ClearTable(const wxFileName& currentFile, const wxString& baseli
         m_lineEnding = DefaultCsvLineEnding();
     }
     ResetTableModel({}, 0, LoadBehavior::ResetToTop);
-    ClearUndoHistory();
+    m_undoManager.Clear();
     RequestDocumentWatch();
 }
 
 wxString CsvEditor::GetCsvText() const {
-    const std::string serialized = SerializeCsv(m_rows, {.delimiter = m_delimiter, .lineEnding = m_lineEnding});
+    const std::string serialized = SerializeCsv(m_model.Rows(), {.delimiter = m_delimiter, .lineEnding = m_lineEnding});
     return wxString::FromUTF8(serialized.data(), serialized.size());
 }
 
@@ -1039,11 +597,11 @@ void CsvEditor::SetDocumentBaseline(const wxFileName& filePath, const wxString& 
 }
 
 bool CsvEditor::HasUnsavedChanges() const {
-    return !m_savePointIndex.has_value() || m_undoIndex != *m_savePointIndex;
+    return m_undoManager.HasUnsavedChanges();
 }
 
 void CsvEditor::MarkSaved() {
-    m_savePointIndex = m_undoIndex;
+    m_undoManager.MarkSaved();
 }
 
 void CsvEditor::SetFirstRowAsHeader(bool enabled) {
@@ -1059,7 +617,7 @@ void CsvEditor::SetFirstRowAsHeader(bool enabled) {
             m_grid->ProcessTableMessage(wxGridTableMessage(m_table, wxGRIDTABLE_NOTIFY_ROWS_DELETED, 0, 1));
         } else {
             m_grid->ProcessTableMessage(wxGridTableMessage(m_table, wxGRIDTABLE_NOTIFY_ROWS_INSERTED, 0, 1));
-            if (!m_rows.empty() && std::ranges::any_of(m_rows[0], [](const std::string& cell) {
+            if (!m_model.IsEmpty() && std::ranges::any_of(m_model.Row(0), [](const std::string& cell) {
                     return cell.find('\n') != std::string::npos;
                 })) {
                 m_grid->AutoSizeRow(0, false);
@@ -1084,7 +642,7 @@ bool CsvEditor::IsFirstRowAsHeader() const noexcept {
 
 void CsvEditor::InsertRowBefore() {
     CommitActiveCellEdit();
-    if (m_rows.empty()) {
+    if (m_model.IsEmpty()) {
         InsertRowsAt(0, 1);
         return;
     }
@@ -1098,20 +656,20 @@ void CsvEditor::InsertRowBefore() {
         targetViewRow = m_grid->GetGridCursorRow();
     }
 
-    const std::size_t dataPos = viewRowCount == 0 ? m_rows.size() : ViewRowToDataRow(targetViewRow);
+    const std::size_t dataPos = viewRowCount == 0 ? m_model.RowCount() : ViewRowToDataRow(targetViewRow);
     InsertRowsAt(dataPos, 1);
 }
 
 void CsvEditor::InsertRowAfter() {
     CommitActiveCellEdit();
-    if (m_rows.empty()) {
+    if (m_model.IsEmpty()) {
         InsertRowsAt(0, 1);
         return;
     }
 
     const int viewRowCount = GetViewRowCount();
     if (viewRowCount == 0) {
-        InsertRowsAt(m_rows.size(), 1);
+        InsertRowsAt(m_model.RowCount(), 1);
         return;
     }
 
@@ -1128,7 +686,7 @@ void CsvEditor::InsertRowAfter() {
 
 void CsvEditor::AppendRow() {
     CommitActiveCellEdit();
-    InsertRowsAt(m_rows.size(), 1);
+    InsertRowsAt(m_model.RowCount(), 1);
 }
 
 void CsvEditor::DeleteSelectedRows() {
@@ -1142,20 +700,21 @@ void CsvEditor::DeleteSelectedRows() {
     deletedRows.reserve(viewRows.size());
     for (const int viewRow : viewRows) {
         const std::size_t dataRow = ViewRowToDataRow(viewRow);
-        if (dataRow < m_rows.size()) {
-            deletedRows.emplace_back(dataRow, m_rows[dataRow]);
+        if (dataRow < m_model.RowCount()) {
+            deletedRows.emplace_back(dataRow, m_model.Row(dataRow));
         }
     }
     if (deletedRows.empty()) {
         return;
     }
 
-    ApplyCommand(std::make_unique<DeleteRowsCommand>(std::move(deletedRows)));
+    ApplyCommand(std::make_unique<CsvDeleteRowsCommand>(std::move(deletedRows)));
 }
 
 void CsvEditor::InsertColumnBefore() {
     CommitActiveCellEdit();
-    if (m_columnCount == 0) {
+    const std::size_t columnCount = m_model.ColumnCount();
+    if (columnCount == 0) {
         InsertColsAt(0, 1);
         return;
     }
@@ -1164,7 +723,7 @@ void CsvEditor::InsertColumnBefore() {
     const std::vector<int> selectedCols = GetTargetCols();
     if (!selectedCols.empty()) {
         targetCol = selectedCols.front();
-    } else if (m_grid->GetGridCursorCol() >= 0 && m_grid->GetGridCursorCol() < static_cast<int>(m_columnCount)) {
+    } else if (m_grid->GetGridCursorCol() >= 0 && m_grid->GetGridCursorCol() < static_cast<int>(columnCount)) {
         targetCol = m_grid->GetGridCursorCol();
     }
 
@@ -1173,16 +732,17 @@ void CsvEditor::InsertColumnBefore() {
 
 void CsvEditor::InsertColumnAfter() {
     CommitActiveCellEdit();
-    if (m_columnCount == 0) {
+    const std::size_t columnCount = m_model.ColumnCount();
+    if (columnCount == 0) {
         InsertColsAt(0, 1);
         return;
     }
 
-    int targetCol = static_cast<int>(m_columnCount) - 1;
+    int targetCol = static_cast<int>(columnCount) - 1;
     const std::vector<int> selectedCols = GetTargetCols();
     if (!selectedCols.empty()) {
         targetCol = selectedCols.back();
-    } else if (m_grid->GetGridCursorCol() >= 0 && m_grid->GetGridCursorCol() < static_cast<int>(m_columnCount)) {
+    } else if (m_grid->GetGridCursorCol() >= 0 && m_grid->GetGridCursorCol() < static_cast<int>(columnCount)) {
         targetCol = m_grid->GetGridCursorCol();
     }
 
@@ -1191,7 +751,7 @@ void CsvEditor::InsertColumnAfter() {
 
 void CsvEditor::AppendColumn() {
     CommitActiveCellEdit();
-    InsertColsAt(m_columnCount, 1);
+    InsertColsAt(m_model.ColumnCount(), 1);
 }
 
 void CsvEditor::DeleteSelectedColumns() {
@@ -1201,10 +761,11 @@ void CsvEditor::DeleteSelectedColumns() {
         return;
     }
 
+    const std::size_t columnCount = m_model.ColumnCount();
     std::vector<std::size_t> colIndices;
     colIndices.reserve(cols.size());
     for (const int col : cols) {
-        if (col >= 0 && static_cast<std::size_t>(col) < m_columnCount) {
+        if (col >= 0 && static_cast<std::size_t>(col) < columnCount) {
             colIndices.push_back(static_cast<std::size_t>(col));
         }
     }
@@ -1212,18 +773,20 @@ void CsvEditor::DeleteSelectedColumns() {
         return;
     }
 
-    std::vector<std::vector<std::optional<std::string>>> savedValues(m_rows.size());
-    for (std::size_t rowIdx = 0; rowIdx < m_rows.size(); ++rowIdx) {
+    const std::size_t rowCount = m_model.RowCount();
+    std::vector<std::vector<std::optional<std::string>>> savedValues(rowCount);
+    for (std::size_t rowIdx = 0; rowIdx < rowCount; ++rowIdx) {
         savedValues[rowIdx].resize(colIndices.size());
+        const auto& row = m_model.Row(rowIdx);
         for (std::size_t colSlot = 0; colSlot < colIndices.size(); ++colSlot) {
             const std::size_t col = colIndices[colSlot];
-            if (col < m_rows[rowIdx].size()) {
-                savedValues[rowIdx][colSlot] = m_rows[rowIdx][col];
+            if (col < row.size()) {
+                savedValues[rowIdx][colSlot] = row[col];
             }
         }
     }
 
-    ApplyCommand(std::make_unique<DeleteColsCommand>(std::move(colIndices), std::move(savedValues), m_rows.size()));
+    ApplyCommand(std::make_unique<CsvDeleteColsCommand>(std::move(colIndices), std::move(savedValues), rowCount));
 }
 
 void CsvEditor::AutoSizeColumns() {
@@ -1276,17 +839,19 @@ void CsvEditor::Undo() {
         return;
     }
 
-    EditCommand& command = *m_undoStack[m_undoIndex - 1];
+    std::optional<CsvCommandOutcome> outcome;
     {
         const wxGridUpdateLocker updates(m_grid);
-        command.Revert(*this);
-        --m_undoIndex;
-        if (command.TouchesHeaderRow()) {
+        WxCsvGridObserver observer(m_grid, m_table, m_firstRowAsHeader);
+        outcome = m_undoManager.Undo(m_model, observer);
+        if (outcome.has_value() && outcome->affectsFirstRowOrColumns) {
             UpdateColumnLabels();
         }
         m_grid->ForceRefresh();
     }
-    FinishUndoRedo(command);
+    if (outcome.has_value()) {
+        FinishUndoRedo(*outcome);
+    }
 }
 
 void CsvEditor::Redo() {
@@ -1301,17 +866,19 @@ void CsvEditor::Redo() {
         return;
     }
 
-    EditCommand& command = *m_undoStack[m_undoIndex];
+    std::optional<CsvCommandOutcome> outcome;
     {
         const wxGridUpdateLocker updates(m_grid);
-        command.Apply(*this);
-        ++m_undoIndex;
-        if (command.TouchesHeaderRow()) {
+        WxCsvGridObserver observer(m_grid, m_table, m_firstRowAsHeader);
+        outcome = m_undoManager.Redo(m_model, observer);
+        if (outcome.has_value() && outcome->affectsFirstRowOrColumns) {
             UpdateColumnLabels();
         }
         m_grid->ForceRefresh();
     }
-    FinishUndoRedo(command);
+    if (outcome.has_value()) {
+        FinishUndoRedo(*outcome);
+    }
 }
 
 void CsvEditor::Copy() {
@@ -1343,7 +910,7 @@ void CsvEditor::Copy() {
         line.reserve(static_cast<std::size_t>(maxCol - minCol + 1));
         const std::size_t dataRow = ViewRowToDataRow(row);
         for (int col = minCol; col <= maxCol; ++col) {
-            line.push_back(GetCellUtf8(dataRow, static_cast<std::size_t>(col)));
+            line.push_back(m_model.GetCellUtf8(dataRow, static_cast<std::size_t>(col)));
         }
         clipboardRows.push_back(std::move(line));
     }
@@ -1391,23 +958,25 @@ void CsvEditor::Paste() {
 
     const std::vector<std::pair<int, int>> selectedCells = GetTargetViewCells();
     if (pasted.size() == 1 && pasted[0].size() == 1 && selectedCells.size() > 1) {
-        std::vector<BatchCellsCommand::CellDelta> deltas;
+        std::vector<CsvCellDelta> deltas;
         deltas.reserve(selectedCells.size());
         for (const auto& [viewRow, col] : selectedCells) {
             const std::size_t dataRow = ViewRowToDataRow(viewRow);
             const std::size_t colIdx = static_cast<std::size_t>(col);
-            const std::string oldVal = GetCellUtf8(dataRow, colIdx);
+            const std::string oldVal = m_model.GetCellUtf8(dataRow, colIdx);
             if (oldVal != pasted[0][0]) {
                 deltas.push_back({.dataRow = dataRow,
                                   .col = colIdx,
                                   .oldValue = oldVal,
                                   .newValue = pasted[0][0],
-                                  .oldRowSize = m_rows[dataRow].size()});
+                                  .oldRowSize = m_model.RowSize(dataRow)});
             }
         }
         if (!deltas.empty()) {
-            ApplyCommand(std::make_unique<BatchCellsCommand>(std::move(deltas), m_rows.size(), m_rows.size(),
-                                                             m_columnCount, m_columnCount));
+            const std::size_t rowCount = m_model.RowCount();
+            const std::size_t columnCount = m_model.ColumnCount();
+            ApplyCommand(std::make_unique<CsvBatchCellsCommand>(std::move(deltas), rowCount, rowCount, columnCount,
+                                                                columnCount));
         }
         return;
     }
@@ -1441,21 +1010,22 @@ void CsvEditor::PasteRangeAt(int startViewRow, int startCol, const std::vector<s
         return;
     }
 
-    const std::size_t startDataRow = m_rows.empty() ? 0 : ViewRowToDataRow(startViewRow);
+    const std::size_t rowCount = m_model.RowCount();
+    const std::size_t columnCount = m_model.ColumnCount();
+    const std::size_t startDataRow = m_model.IsEmpty() ? 0 : ViewRowToDataRow(startViewRow);
     const std::size_t startColIdx = static_cast<std::size_t>(std::max(0, startCol));
-    const std::size_t newRowCount = std::max(m_rows.size(), startDataRow + values.size());
-    const std::size_t newColCount = std::max(m_columnCount, startColIdx + maxPasteCols);
+    const std::size_t newRowCount = std::max(rowCount, startDataRow + values.size());
+    const std::size_t newColCount = std::max(columnCount, startColIdx + maxPasteCols);
 
-    std::vector<BatchCellsCommand::CellDelta> deltas;
+    std::vector<CsvCellDelta> deltas;
     for (std::size_t rowOffset = 0; rowOffset < values.size(); ++rowOffset) {
         const std::size_t dataRow = startDataRow + rowOffset;
-        const std::size_t oldRowSize = dataRow < m_rows.size() ? m_rows[dataRow].size() : 0;
+        const std::size_t oldRowSize = m_model.RowSize(dataRow);
         for (std::size_t colOffset = 0; colOffset < values[rowOffset].size(); ++colOffset) {
             const std::size_t colIdx = startColIdx + colOffset;
-            const std::string oldValue = dataRow < m_rows.size() ? GetCellUtf8(dataRow, colIdx) : std::string{};
+            const std::string oldValue = dataRow < rowCount ? m_model.GetCellUtf8(dataRow, colIdx) : std::string{};
             const std::string& newValue = values[rowOffset][colOffset];
-            if (oldValue != newValue ||
-                (newRowCount > m_rows.size() && dataRow >= m_rows.size() && !newValue.empty())) {
+            if (oldValue != newValue || (newRowCount > rowCount && dataRow >= rowCount && !newValue.empty())) {
                 deltas.push_back({.dataRow = dataRow,
                                   .col = colIdx,
                                   .oldValue = oldValue,
@@ -1465,12 +1035,12 @@ void CsvEditor::PasteRangeAt(int startViewRow, int startCol, const std::vector<s
         }
     }
 
-    if (deltas.empty() && newRowCount == m_rows.size() && newColCount == m_columnCount) {
+    if (deltas.empty() && newRowCount == rowCount && newColCount == columnCount) {
         return;
     }
 
     ApplyCommand(
-        std::make_unique<BatchCellsCommand>(std::move(deltas), m_rows.size(), newRowCount, m_columnCount, newColCount));
+        std::make_unique<CsvBatchCellsCommand>(std::move(deltas), rowCount, newRowCount, columnCount, newColCount));
 }
 
 void CsvEditor::ClearSelection() {
@@ -1480,28 +1050,30 @@ void CsvEditor::ClearSelection() {
         return;
     }
 
-    std::vector<BatchCellsCommand::CellDelta> deltas;
+    const std::size_t rowCount = m_model.RowCount();
+    const std::size_t columnCount = m_model.ColumnCount();
+    std::vector<CsvCellDelta> deltas;
     for (const auto& [viewRow, col] : cells) {
         const std::size_t dataRow = ViewRowToDataRow(viewRow);
         const std::size_t colIdx = static_cast<std::size_t>(col);
-        if (dataRow >= m_rows.size()) {
+        if (dataRow >= rowCount) {
             continue;
         }
-        const std::string oldValue = GetCellUtf8(dataRow, colIdx);
+        const std::string oldValue = m_model.GetCellUtf8(dataRow, colIdx);
         if (!oldValue.empty()) {
             deltas.push_back({.dataRow = dataRow,
                               .col = colIdx,
                               .oldValue = oldValue,
                               .newValue = {},
-                              .oldRowSize = m_rows[dataRow].size()});
+                              .oldRowSize = m_model.RowSize(dataRow)});
         }
     }
     if (deltas.empty()) {
         return;
     }
 
-    ApplyCommand(std::make_unique<BatchCellsCommand>(std::move(deltas), m_rows.size(), m_rows.size(), m_columnCount,
-                                                     m_columnCount));
+    ApplyCommand(
+        std::make_unique<CsvBatchCellsCommand>(std::move(deltas), rowCount, rowCount, columnCount, columnCount));
 }
 
 void CsvEditor::SelectAll() {
@@ -1516,14 +1088,14 @@ bool CsvEditor::CanUndo() const {
     if (wxTextCtrl* editorCtrl = GetActiveCellTextEditor()) {
         return editorCtrl->CanUndo();
     }
-    return m_undoIndex > 0;
+    return m_undoManager.CanUndo();
 }
 
 bool CsvEditor::CanRedo() const {
     if (wxTextCtrl* editorCtrl = GetActiveCellTextEditor()) {
         return editorCtrl->CanRedo();
     }
-    return m_undoIndex < m_undoStack.size();
+    return m_undoManager.CanRedo();
 }
 
 bool CsvEditor::CanCopy() const {
@@ -1627,11 +1199,11 @@ bool CsvEditor::ReplaceText(const wxString& text, const wxString& replacement, c
             wxString updated = currentValue.Left(match->first) + replacement + currentValue.Mid(match->second);
             const std::size_t dataRow = ViewRowToDataRow(row);
             const std::size_t colIdx = static_cast<std::size_t>(col);
-            const std::string oldUtf8 = GetCellUtf8(dataRow, colIdx);
+            const std::string oldUtf8 = m_model.GetCellUtf8(dataRow, colIdx);
             const std::string newUtf8 = ToUtf8(updated);
             if (oldUtf8 != newUtf8) {
                 ApplyCommand(
-                    std::make_unique<SetCellCommand>(dataRow, colIdx, oldUtf8, newUtf8, m_rows[dataRow].size()));
+                    std::make_unique<CsvSetCellCommand>(dataRow, colIdx, oldUtf8, newUtf8, m_model.RowSize(dataRow)));
             }
             (void)FindText(text, options);
             return true;
@@ -1651,7 +1223,7 @@ int CsvEditor::ReplaceAllText(const wxString& text, const wxString& replacement,
 
     const TextSearchOptions matchOptions{
         .backwards = false, .matchCase = options.matchCase, .wholeWord = options.wholeWord, .wrap = false};
-    std::vector<BatchCellsCommand::CellDelta> deltas;
+    std::vector<CsvCellDelta> deltas;
     int replacementCount = 0;
 
     for (int viewRow = 0; viewRow < viewRows; ++viewRow) {
@@ -1673,22 +1245,24 @@ int CsvEditor::ReplaceAllText(const wxString& text, const wxString& replacement,
             }
             if (cellChanged) {
                 rebuilt += cellText.Mid(pos);
-                const std::string oldUtf8 = GetCellUtf8(dataRow, colIdx);
+                const std::string oldUtf8 = m_model.GetCellUtf8(dataRow, colIdx);
                 const std::string newUtf8 = ToUtf8(rebuilt);
                 if (oldUtf8 != newUtf8) {
                     deltas.push_back({.dataRow = dataRow,
                                       .col = colIdx,
                                       .oldValue = oldUtf8,
                                       .newValue = newUtf8,
-                                      .oldRowSize = m_rows[dataRow].size()});
+                                      .oldRowSize = m_model.RowSize(dataRow)});
                 }
             }
         }
     }
 
     if (!deltas.empty()) {
-        ApplyCommand(std::make_unique<BatchCellsCommand>(std::move(deltas), m_rows.size(), m_rows.size(), m_columnCount,
-                                                         m_columnCount));
+        const std::size_t rowCount = m_model.RowCount();
+        const std::size_t columnCount = m_model.ColumnCount();
+        ApplyCommand(
+            std::make_unique<CsvBatchCellsCommand>(std::move(deltas), rowCount, rowCount, columnCount, columnCount));
     }
 
     return replacementCount;
@@ -1717,11 +1291,11 @@ void CsvEditor::FocusGrid() {
 }
 
 std::size_t CsvEditor::GetRowCount() const noexcept {
-    return m_rows.size();
+    return m_model.RowCount();
 }
 
 std::size_t CsvEditor::GetColumnCount() const noexcept {
-    return m_columnCount;
+    return m_model.ColumnCount();
 }
 
 void CsvEditor::HandleDocumentWatcherChange() {
@@ -1777,21 +1351,13 @@ void CsvEditor::CommitActiveCellEdit() {
     }
 }
 
-void CsvEditor::PushUndoCommand(std::unique_ptr<EditCommand> command) {
-    if (m_savePointIndex.has_value() && m_undoIndex < *m_savePointIndex) {
-        m_savePointIndex.reset();
-    }
-    m_undoStack.erase(m_undoStack.begin() + static_cast<std::ptrdiff_t>(m_undoIndex), m_undoStack.end());
-    m_undoStack.push_back(std::move(command));
-    ++m_undoIndex;
-}
-
-void CsvEditor::FinishUndoRedo(const EditCommand& command) {
-    m_firstRowAsHeaderCheckBox->Enable(!m_rows.empty());
+void CsvEditor::FinishUndoRedo(const CsvCommandOutcome& outcome) {
+    m_firstRowAsHeaderCheckBox->Enable(!m_model.IsEmpty());
     UpdateSummaryLabel();
     UpdateActionButtons();
     if (m_grid->GetNumberRows() > 0 && m_grid->GetNumberCols() > 0) {
-        const auto [prefRow, prefCol] = command.PreferredFocusCell(*this);
+        const int prefRow = DataRowToViewRow(outcome.preferredFocusCell.dataRow).value_or(0);
+        const int prefCol = static_cast<int>(outcome.preferredFocusCell.col);
         const int targetRow = std::clamp(prefRow, 0, m_grid->GetNumberRows() - 1);
         const int targetCol = std::clamp(prefCol, 0, m_grid->GetNumberCols() - 1);
         m_grid->SetGridCursor(targetRow, targetCol);
@@ -1800,41 +1366,41 @@ void CsvEditor::FinishUndoRedo(const EditCommand& command) {
     NotifyDocumentChanged(ChangeReason::Edited);
 }
 
-void CsvEditor::ApplyCommand(std::unique_ptr<EditCommand> command) {
-    const EditCommand* applied = command.get();
+void CsvEditor::ApplyCommand(std::unique_ptr<CsvEditCommand> command) {
+    CsvCommandOutcome outcome;
     {
         const wxGridUpdateLocker updates(m_grid);
-        command->Apply(*this);
-        PushUndoCommand(std::move(command));
-        if (applied->TouchesHeaderRow()) {
+        WxCsvGridObserver observer(m_grid, m_table, m_firstRowAsHeader);
+        outcome = m_undoManager.Execute(std::move(command), m_model, observer);
+        if (outcome.affectsFirstRowOrColumns) {
             UpdateColumnLabels();
         }
         m_grid->ForceRefresh();
     }
-    FinishUndoRedo(*applied);
+    FinishUndoRedo(outcome);
 }
 
-void CsvEditor::RecordInteractiveCellEdit(int viewRow, int col, const wxString& value) {
+void CsvEditor::HandleGridTableCellEdited(int viewRow, int col, const wxString& value) {
     if (viewRow < 0 || col < 0) {
         return;
     }
     const std::size_t dataRow = ViewRowToDataRow(viewRow);
     const std::size_t colIdx = static_cast<std::size_t>(col);
-    if (dataRow >= m_rows.size() || colIdx >= m_columnCount) {
+    if (dataRow >= m_model.RowCount() || colIdx >= m_model.ColumnCount()) {
         return;
     }
 
-    const std::string oldValue = GetCellUtf8(dataRow, colIdx);
+    const std::string oldValue = m_model.GetCellUtf8(dataRow, colIdx);
     const std::string newValue = ToUtf8(value);
     if (oldValue == newValue) {
         return;
     }
 
-    auto cmd = std::make_unique<SetCellCommand>(dataRow, colIdx, oldValue, newValue, m_rows[dataRow].size());
-    cmd->Apply(*this);
-    PushUndoCommand(std::move(cmd));
+    WxCsvGridObserver observer(m_grid, m_table, m_firstRowAsHeader);
+    auto cmd = std::make_unique<CsvSetCellCommand>(dataRow, colIdx, oldValue, newValue, m_model.RowSize(dataRow));
+    const CsvCommandOutcome outcome = m_undoManager.Execute(std::move(cmd), m_model, observer);
 
-    if (dataRow == 0) {
+    if (outcome.affectsFirstRowOrColumns) {
         UpdateColumnLabels();
     }
     UpdateSummaryLabel();
@@ -1843,37 +1409,19 @@ void CsvEditor::RecordInteractiveCellEdit(int viewRow, int col, const wxString& 
 }
 
 void CsvEditor::ReplaceRowsWithCommand(std::vector<std::vector<std::string>> rows, std::size_t columnCount) {
-    const bool wasEmptyCols = m_columnCount == 0;
-    const bool canCoalesce = m_undoIndex > 0 && m_undoIndex == m_undoStack.size() &&
-                             (!m_savePointIndex.has_value() || *m_savePointIndex != m_undoIndex);
-    const ReplaceAllDataCommand* coalescedCmd =
-        canCoalesce ? dynamic_cast<const ReplaceAllDataCommand*>(m_undoStack[m_undoIndex - 1].get()) : nullptr;
-
+    const bool wasEmptyCols = m_model.ColumnCount() == 0;
     {
         const wxGridUpdateLocker updates(m_grid);
-        if (coalescedCmd != nullptr && coalescedCmd->IsCoalescable()) {
-            const int oldViewRows = GetViewRowCount();
-            const int oldCols = static_cast<int>(m_columnCount);
-            m_rows = std::move(rows);
-            m_columnCount = columnCount;
-            SyncGridDimensions(oldViewRows, oldCols, GetViewRowCount(), static_cast<int>(m_columnCount));
-            if (coalescedCmd->MatchesSnapshot(m_rows, m_columnCount)) {
-                m_undoStack.pop_back();
-                --m_undoIndex;
-            }
-        } else {
-            auto cmd = std::make_unique<ReplaceAllDataCommand>(std::move(rows), columnCount, true);
-            cmd->Apply(*this);
-            PushUndoCommand(std::move(cmd));
-        }
-        if (wasEmptyCols && m_columnCount > 0) {
+        WxCsvGridObserver observer(m_grid, m_table, m_firstRowAsHeader);
+        m_undoManager.ExecuteOrCoalesceReplaceAll(m_model, observer, std::move(rows), columnCount);
+        if (wasEmptyCols && m_model.ColumnCount() > 0) {
             AutoSizeColumns();
         }
         UpdateColumnLabels();
         m_grid->ForceRefresh();
     }
 
-    m_firstRowAsHeaderCheckBox->Enable(!m_rows.empty());
+    m_firstRowAsHeaderCheckBox->Enable(!m_model.IsEmpty());
     UpdateSummaryLabel();
     UpdateActionButtons();
     NotifyDocumentChanged(ChangeReason::ReplacedFromSource);
@@ -1881,20 +1429,17 @@ void CsvEditor::ReplaceRowsWithCommand(std::vector<std::vector<std::string>> row
 
 void CsvEditor::ResetTableModel(std::vector<std::vector<std::string>> rows, std::size_t columnCount,
                                 LoadBehavior loadBehavior) {
-    const int oldViewRows = m_grid->GetNumberRows();
-    const int oldCols = m_grid->GetNumberCols();
     const int prevCursorRow = m_grid->GetGridCursorRow();
     const int prevCursorCol = m_grid->GetGridCursorCol();
 
     {
         const wxGridUpdateLocker updates(m_grid);
-        m_rows = std::move(rows);
-        m_columnCount = columnCount;
-        m_firstRowAsHeaderCheckBox->Enable(!m_rows.empty());
+        WxCsvGridObserver observer(m_grid, m_table, m_firstRowAsHeader);
+        m_model.Reset(std::move(rows), columnCount, &observer);
+        m_firstRowAsHeaderCheckBox->Enable(!m_model.IsEmpty());
 
         const int newViewRows = GetViewRowCount();
-        const int newCols = static_cast<int>(m_columnCount);
-        SyncGridDimensions(oldViewRows, oldCols, newViewRows, newCols);
+        const int newCols = static_cast<int>(m_model.ColumnCount());
 
         if (loadBehavior == LoadBehavior::ResetToTop) {
             m_grid->ClearSelection();
@@ -1903,7 +1448,7 @@ void CsvEditor::ResetTableModel(std::vector<std::vector<std::string>> rows, std:
             for (int viewRow = 0; viewRow < sampleRows; ++viewRow) {
                 const std::size_t dataRow = ViewRowToDataRow(viewRow);
                 const bool multiline = std::ranges::any_of(
-                    m_rows[dataRow], [](const std::string& cell) { return cell.find('\n') != std::string::npos; });
+                    m_model.Row(dataRow), [](const std::string& cell) { return cell.find('\n') != std::string::npos; });
                 if (multiline) {
                     m_grid->AutoSizeRow(viewRow, false);
                 }
@@ -1924,23 +1469,6 @@ void CsvEditor::ResetTableModel(std::vector<std::vector<std::string>> rows, std:
     UpdateActionButtons();
 }
 
-void CsvEditor::SyncGridDimensions(int oldViewRows, int oldCols, int newViewRows, int newCols) {
-    if (newViewRows < oldViewRows) {
-        m_grid->ProcessTableMessage(
-            wxGridTableMessage(m_table, wxGRIDTABLE_NOTIFY_ROWS_DELETED, newViewRows, oldViewRows - newViewRows));
-    } else if (newViewRows > oldViewRows) {
-        m_grid->ProcessTableMessage(
-            wxGridTableMessage(m_table, wxGRIDTABLE_NOTIFY_ROWS_APPENDED, newViewRows - oldViewRows));
-    }
-
-    if (newCols < oldCols) {
-        m_grid->ProcessTableMessage(
-            wxGridTableMessage(m_table, wxGRIDTABLE_NOTIFY_COLS_DELETED, newCols, oldCols - newCols));
-    } else if (newCols > oldCols) {
-        m_grid->ProcessTableMessage(wxGridTableMessage(m_table, wxGRIDTABLE_NOTIFY_COLS_APPENDED, newCols - oldCols));
-    }
-}
-
 void CsvEditor::UpdateColumnLabels() {
     const int cols = m_grid->GetNumberCols();
     if (cols <= 0 || !HasHeaderRow()) {
@@ -1954,9 +1482,10 @@ void CsvEditor::UpdateColumnLabels() {
     const int padding = FromDIP(4);
     int labelHeight = m_defaultColLabelHeight;
 
+    const auto& headerRow = m_model.Row(0);
     for (int col = 0; col < cols; ++col) {
         const std::size_t colIdx = static_cast<std::size_t>(col);
-        if (colIdx < m_rows[0].size() && !m_rows[0][colIdx].empty()) {
+        if (colIdx < headerRow.size() && !headerRow[colIdx].empty()) {
             const wxString label = GetCellWxString(0, colIdx);
             const int height = labelDC.GetMultiLineTextExtent(label).GetHeight() + padding;
             labelHeight = std::clamp(height, labelHeight, maximumHeight);
@@ -1967,10 +1496,11 @@ void CsvEditor::UpdateColumnLabels() {
 
 void CsvEditor::UpdateSummaryLabel() {
     const std::size_t dataRows = static_cast<std::size_t>(GetViewRowCount());
+    const std::size_t columnCount = m_model.ColumnCount();
     const wxString rowUnit = dataRows == 1 ? _("row") : _("rows");
-    const wxString colUnit = m_columnCount == 1 ? _("col") : _("cols");
+    const wxString colUnit = columnCount == 1 ? _("col") : _("cols");
     m_summaryLabel->SetLabel(wxString::Format(wxString::FromUTF8("%zu %s \xC3\x97 %zu %s \xC2\xB7 UTF-8"), dataRows,
-                                              rowUnit.c_str(), m_columnCount, colUnit.c_str()));
+                                              rowUnit.c_str(), columnCount, colUnit.c_str()));
     m_summaryLabel->GetContainingSizer()->Layout();
 }
 
@@ -1980,12 +1510,6 @@ void CsvEditor::UpdateActionButtons() {
     }
     m_deleteRowButton->Enable(CanDeleteRows());
     m_deleteColButton->Enable(CanDeleteColumns());
-}
-
-void CsvEditor::ClearUndoHistory() {
-    m_undoStack.clear();
-    m_undoIndex = 0;
-    m_savePointIndex = 0;
 }
 
 void CsvEditor::NotifyDocumentChanged(ChangeReason reason, bool diskEntryChanged) const {
@@ -2157,32 +1681,32 @@ void CsvEditor::InsertRowsAt(std::size_t dataPos, std::size_t count) {
     if (count == 0) {
         return;
     }
-    const std::size_t oldColCount = m_columnCount;
-    const std::size_t newColCount = m_columnCount == 0 ? 1 : m_columnCount;
-    if (m_rows.empty() && m_firstRowAsHeader) {
+    const std::size_t oldColCount = m_model.ColumnCount();
+    const std::size_t newColCount = oldColCount == 0 ? 1 : oldColCount;
+    if (m_model.IsEmpty() && m_firstRowAsHeader) {
         SetFirstRowAsHeader(false);
     }
-    ApplyCommand(std::make_unique<InsertRowsCommand>(dataPos, count, oldColCount, newColCount));
+    ApplyCommand(std::make_unique<CsvInsertRowsCommand>(dataPos, count, oldColCount, newColCount));
 }
 
 void CsvEditor::InsertColsAt(std::size_t colPos, std::size_t count) {
     if (count == 0) {
         return;
     }
-    const std::size_t clampedColPos = std::min(colPos, m_columnCount);
-    const std::size_t oldRowCount = m_rows.size();
-    const std::size_t newRowCount = m_rows.empty() ? 1 : m_rows.size();
-    std::vector<std::size_t> oldRowSizes(m_rows.size());
-    std::ranges::transform(m_rows, oldRowSizes.begin(), [](const auto& row) { return row.size(); });
-    if (m_rows.empty() && m_firstRowAsHeader) {
+    const std::size_t clampedColPos = std::min(colPos, m_model.ColumnCount());
+    const std::size_t oldRowCount = m_model.RowCount();
+    const std::size_t newRowCount = m_model.IsEmpty() ? 1 : oldRowCount;
+    std::vector<std::size_t> oldRowSizes(oldRowCount);
+    std::ranges::transform(m_model.Rows(), oldRowSizes.begin(), [](const auto& row) { return row.size(); });
+    if (m_model.IsEmpty() && m_firstRowAsHeader) {
         SetFirstRowAsHeader(false);
     }
     ApplyCommand(
-        std::make_unique<InsertColsCommand>(clampedColPos, count, oldRowCount, newRowCount, std::move(oldRowSizes)));
+        std::make_unique<CsvInsertColsCommand>(clampedColPos, count, oldRowCount, newRowCount, std::move(oldRowSizes)));
 }
 
 void CsvEditor::RenameHeaderColumn(int col) {
-    if (!HasHeaderRow() || col < 0 || static_cast<std::size_t>(col) >= m_columnCount) {
+    if (!HasHeaderRow() || col < 0 || static_cast<std::size_t>(col) >= m_model.ColumnCount()) {
         return;
     }
     const std::size_t colIdx = static_cast<std::size_t>(col);
@@ -2193,12 +1717,12 @@ void CsvEditor::RenameHeaderColumn(int col) {
         return;
     }
 
-    const std::string oldValue = GetCellUtf8(0, colIdx);
+    const std::string oldValue = m_model.GetCellUtf8(0, colIdx);
     const std::string newValue = ToUtf8(dialog.GetValue());
     if (oldValue == newValue) {
         return;
     }
-    ApplyCommand(std::make_unique<SetCellCommand>(0, colIdx, oldValue, newValue, m_rows[0].size()));
+    ApplyCommand(std::make_unique<CsvSetCellCommand>(0, colIdx, oldValue, newValue, m_model.RowSize(0)));
 }
 
 void CsvEditor::HandleFirstRowAsHeaderCheckBox(wxCommandEvent& event) {
@@ -2377,9 +1901,9 @@ void CsvEditor::HandleGridCellChanged(wxGridEvent& event) {
     const int viewRow = event.GetRow();
     if (viewRow >= 0 && viewRow < m_grid->GetNumberRows()) {
         const std::size_t dataRow = ViewRowToDataRow(viewRow);
-        if (dataRow < m_rows.size() &&
+        if (dataRow < m_model.RowCount() &&
             std::ranges::any_of(
-                m_rows[dataRow], [](const std::string& cell) { return cell.find('\n') != std::string::npos; })) {
+                m_model.Row(dataRow), [](const std::string& cell) { return cell.find('\n') != std::string::npos; })) {
             m_grid->AutoSizeRow(viewRow, false);
         }
     }
