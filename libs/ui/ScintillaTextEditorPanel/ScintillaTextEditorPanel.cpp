@@ -322,6 +322,11 @@ void ScintillaTextEditorPanel::Paste() {
     FocusEditor();
 }
 
+void ScintillaTextEditorPanel::SelectAll() {
+    m_textEditor->SelectAll();
+    FocusEditor();
+}
+
 bool ScintillaTextEditorPanel::CanUndo() const {
     return m_textEditor->CanUndo();
 }

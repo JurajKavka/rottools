@@ -48,5 +48,27 @@ int main() {
             return 1;
         }
     }
+    const std::string roundTripInput = "00123,\"a,b\",\"two\nlines\",\"say \"\"hi\"\"\",\r\nx,y\r\n";
+    CsvResult roundTripResult;
+    const CsvParser roundTripParser([&](const CsvResult& csv) { roundTripResult = csv; }, HandleUnexpectedError);
+    roundTripParser.Parse(roundTripInput);
+    const std::string serialized =
+        SerializeCsv(roundTripResult, {.delimiter = ',', .lineEnding = DetectCsvLineEnding(roundTripInput)});
+    if (serialized != roundTripInput) {
+        std::cerr << "CSV serialization round-trip check failed\n";
+        return 1;
+    }
+
+    const std::string semicolonInput = "a;\"b;c\"\nd;e\n";
+    CsvResult semicolonResult;
+    const CsvParser semicolonParser(
+        {.delimiter = ';'}, [&](const CsvResult& csv) { semicolonResult = csv; }, HandleUnexpectedError);
+    semicolonParser.Parse(semicolonInput);
+    if (semicolonResult.rows.size() != 2 || semicolonResult.rows[0][1] != "b;c" ||
+        SerializeCsv(semicolonResult, {.delimiter = ';', .lineEnding = CsvLineEnding::Lf}) != semicolonInput) {
+        std::cerr << "CSV semicolon delimiter check failed\n";
+        return 1;
+    }
+
     std::cout << "CSV parser checks passed\n";
 }

@@ -1,0 +1,49 @@
+# Independent release for the rotcsv tool. Triggered by an app-prefixed tag
+# (e.g. rotcsv-v0.1.0), independently of rotreader and rotpad versions and tags.
+# Builds the three-OS matrix, publishes a GitHub Release with the installers,
+# then redeploys the website with the version from this tag.
+name: Release rotcsv
+
+on:
+  push:
+    tags: ['rotcsv-v*']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    uses: ./.github/workflows/_build.yml
+    with:
+      app: rotcsv
+      upload-artifacts: true
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all installers
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: rotcsv-*
+          merge-multiple: true
+
+      - name: Derive version from tag
+        id: ver
+        run: echo "version=${GITHUB_REF_NAME#rotcsv-}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "rotcsv-rottools-${{ steps.ver.outputs.version }}"
+          files: dist/*
+          generate_release_notes: true
+
+  website:
+    needs: release
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml
