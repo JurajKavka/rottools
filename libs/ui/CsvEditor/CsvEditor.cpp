@@ -107,6 +107,12 @@ std::vector<std::vector<std::string>> ParseClipboardTsv(const wxString& text) {
     return fallbackRows;
 }
 
+/// Sends a grid table notification using an lvalue message (required by wxWidgets 3.2).
+void SendGridTableMessage(wxGrid* grid, wxGridTableBase* table, int id, int extraInt1 = -1, int extraInt2 = -1) {
+    wxGridTableMessage message(table, id, extraInt1, extraInt2);
+    grid->ProcessTableMessage(message);
+}
+
 class WxCsvGridObserver final : public CsvTableObserver {
    public:
     WxCsvGridObserver(wxGrid* grid, wxGridTableBase* table, bool firstRowAsHeader)
@@ -130,8 +136,7 @@ class WxCsvGridObserver final : public CsvTableObserver {
         if (newViewRows > oldViewRows) {
             const int viewPos =
                 m_firstRowAsHeader ? (dataPos == 0 ? 0 : static_cast<int>(dataPos - 1)) : static_cast<int>(dataPos);
-            m_grid->ProcessTableMessage(
-                wxGridTableMessage(m_table, wxGRIDTABLE_NOTIFY_ROWS_INSERTED, viewPos, newViewRows - oldViewRows));
+            SendGridTableMessage(m_grid, m_table, wxGRIDTABLE_NOTIFY_ROWS_INSERTED, viewPos, newViewRows - oldViewRows);
         }
     }
 
@@ -147,8 +152,7 @@ class WxCsvGridObserver final : public CsvTableObserver {
         if (newViewRows < oldViewRows) {
             const int viewPos =
                 m_firstRowAsHeader ? (dataPos == 0 ? 0 : static_cast<int>(dataPos - 1)) : static_cast<int>(dataPos);
-            m_grid->ProcessTableMessage(
-                wxGridTableMessage(m_table, wxGRIDTABLE_NOTIFY_ROWS_DELETED, viewPos, oldViewRows - newViewRows));
+            SendGridTableMessage(m_grid, m_table, wxGRIDTABLE_NOTIFY_ROWS_DELETED, viewPos, oldViewRows - newViewRows);
         }
     }
 
@@ -161,8 +165,8 @@ class WxCsvGridObserver final : public CsvTableObserver {
             return;
         }
         if (count > 0) {
-            m_grid->ProcessTableMessage(wxGridTableMessage(m_table, wxGRIDTABLE_NOTIFY_COLS_INSERTED,
-                                                           static_cast<int>(colPos), static_cast<int>(count)));
+            SendGridTableMessage(m_grid, m_table, wxGRIDTABLE_NOTIFY_COLS_INSERTED, static_cast<int>(colPos),
+                                 static_cast<int>(count));
         }
     }
 
@@ -175,27 +179,24 @@ class WxCsvGridObserver final : public CsvTableObserver {
             return;
         }
         if (count > 0) {
-            m_grid->ProcessTableMessage(wxGridTableMessage(m_table, wxGRIDTABLE_NOTIFY_COLS_DELETED,
-                                                           static_cast<int>(colPos), static_cast<int>(count)));
+            SendGridTableMessage(m_grid, m_table, wxGRIDTABLE_NOTIFY_COLS_DELETED, static_cast<int>(colPos),
+                                 static_cast<int>(count));
         }
     }
 
    private:
     void SyncViewDimensions(int oldViewRows, int oldCols, int newViewRows, int newCols) const {
         if (newViewRows < oldViewRows) {
-            m_grid->ProcessTableMessage(
-                wxGridTableMessage(m_table, wxGRIDTABLE_NOTIFY_ROWS_DELETED, newViewRows, oldViewRows - newViewRows));
+            SendGridTableMessage(m_grid, m_table, wxGRIDTABLE_NOTIFY_ROWS_DELETED, newViewRows,
+                                 oldViewRows - newViewRows);
         } else if (newViewRows > oldViewRows) {
-            m_grid->ProcessTableMessage(
-                wxGridTableMessage(m_table, wxGRIDTABLE_NOTIFY_ROWS_APPENDED, newViewRows - oldViewRows));
+            SendGridTableMessage(m_grid, m_table, wxGRIDTABLE_NOTIFY_ROWS_APPENDED, newViewRows - oldViewRows);
         }
 
         if (newCols < oldCols) {
-            m_grid->ProcessTableMessage(
-                wxGridTableMessage(m_table, wxGRIDTABLE_NOTIFY_COLS_DELETED, newCols, oldCols - newCols));
+            SendGridTableMessage(m_grid, m_table, wxGRIDTABLE_NOTIFY_COLS_DELETED, newCols, oldCols - newCols);
         } else if (newCols > oldCols) {
-            m_grid->ProcessTableMessage(
-                wxGridTableMessage(m_table, wxGRIDTABLE_NOTIFY_COLS_APPENDED, newCols - oldCols));
+            SendGridTableMessage(m_grid, m_table, wxGRIDTABLE_NOTIFY_COLS_APPENDED, newCols - oldCols);
         }
     }
 
@@ -627,9 +628,9 @@ void CsvEditor::SetFirstRowAsHeader(bool enabled) {
     if (wasHeader != isHeader) {
         const wxGridUpdateLocker updates(m_grid);
         if (isHeader) {
-            m_grid->ProcessTableMessage(wxGridTableMessage(m_table, wxGRIDTABLE_NOTIFY_ROWS_DELETED, 0, 1));
+            SendGridTableMessage(m_grid, m_table, wxGRIDTABLE_NOTIFY_ROWS_DELETED, 0, 1);
         } else {
-            m_grid->ProcessTableMessage(wxGridTableMessage(m_table, wxGRIDTABLE_NOTIFY_ROWS_INSERTED, 0, 1));
+            SendGridTableMessage(m_grid, m_table, wxGRIDTABLE_NOTIFY_ROWS_INSERTED, 0, 1);
             if (!m_model.IsEmpty() && std::ranges::any_of(m_model.Row(0), [](const std::string& cell) {
                     return cell.find('\n') != std::string::npos;
                 })) {
@@ -1580,7 +1581,8 @@ std::vector<int> CsvEditor::GetTargetViewRows() const {
     }
 
     const wxGridCellCoordsArray selectedCells = m_grid->GetSelectedCells();
-    for (const wxGridCellCoords& cell : selectedCells) {
+    for (std::size_t i = 0; i < selectedCells.size(); ++i) {
+        const wxGridCellCoords& cell = selectedCells[i];
         if (cell.GetRow() >= 0 && cell.GetRow() < viewRows) {
             rows.insert(cell.GetRow());
         }
@@ -1622,7 +1624,8 @@ std::vector<int> CsvEditor::GetTargetCols() const {
     }
 
     const wxGridCellCoordsArray selectedCells = m_grid->GetSelectedCells();
-    for (const wxGridCellCoords& cell : selectedCells) {
+    for (std::size_t i = 0; i < selectedCells.size(); ++i) {
+        const wxGridCellCoords& cell = selectedCells[i];
         if (cell.GetCol() >= 0 && cell.GetCol() < cols) {
             selected.insert(cell.GetCol());
         }
@@ -1677,7 +1680,9 @@ std::vector<std::pair<int, int>> CsvEditor::GetTargetViewCells() const {
         }
     }
 
-    for (const wxGridCellCoords& cell : m_grid->GetSelectedCells()) {
+    const wxGridCellCoordsArray selectedCells = m_grid->GetSelectedCells();
+    for (std::size_t i = 0; i < selectedCells.size(); ++i) {
+        const wxGridCellCoords& cell = selectedCells[i];
         if (cell.GetRow() >= 0 && cell.GetRow() < viewRows && cell.GetCol() >= 0 && cell.GetCol() < cols) {
             cellSet.emplace(cell.GetRow(), cell.GetCol());
         }
