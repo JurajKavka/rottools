@@ -36,6 +36,12 @@ class FileBrowserTreePanel : public FileBrowserTreePanelWx {
     using ConfirmDeleteCallback = std::function<bool(const std::vector<DeletePrompt>&)>;
     using PathDeletedCallback = std::function<void(const DeletePrompt&)>;
 
+    struct CreateFileError {
+        wxString name;
+        std::error_code error;
+    };
+    using CreateFileErrorCallback = std::function<void(const CreateFileError&)>;
+
     struct CreateFolderError {
         wxString name;
         std::error_code error;
@@ -88,6 +94,8 @@ class FileBrowserTreePanel : public FileBrowserTreePanelWx {
         DirectoryChangedCallback onDirectoryChanged;
         ActionRequestedCallback onHomeRequested;
         ActionRequestedCallback onCloseRequested;
+        /** Reports a failed file creation so the host can present the error. */
+        CreateFileErrorCallback onCreateFileError;
         /** Returning nullopt cancels creation. previousName is nullopt on the first prompt. */
         SelectNewFolderNameCallback selectNewFolderName;
         /** Reports a failed folder creation so the host can present the error. */
@@ -166,11 +174,13 @@ class FileBrowserTreePanel : public FileBrowserTreePanelWx {
 
     DirectoryScanner m_directoryScanner;
     std::uint64_t m_scanRequestId = 0;
+    std::uint64_t m_treeGeneration = 0;
     ScanOptions m_scanOptions;
     std::vector<FileTypeFilter> m_fileTypeFilters;
     int m_fileTypeSelection = 0;
     wxFileName m_currentPath;
     wxFileName m_listedDirectory;
+    wxDataViewItem m_pendingNewFileItem;
     std::optional<RequestedSelection> m_requestedSelection;
     std::vector<wxString> m_savedSelectionTexts;
     /// Text of the row at the top of the viewport, saved so a KeepPosition
@@ -188,6 +198,10 @@ class FileBrowserTreePanel : public FileBrowserTreePanelWx {
     void UpdateTree(const std::vector<FileEntry>& entries);
     /// Finds the top-level row with the given text; invalid item if none match
     wxDataViewItem FindChildByText(const wxString& text) const;
+    /// Returns the index of the last directory row (or ".." if none), or -1 when empty
+    [[nodiscard]] int FindLastDirectoryIndex() const;
+    /// Scrolls the tree so the top-level row at @p index is visible
+    void ScrollToIndex(int index);
     void SelectSearchMatch(const wxDataViewItem& item);
     /// Resolves a file-browser row, including "..", to its filesystem path.
     [[nodiscard]] wxFileName ResolveItemPath(const wxDataViewItem& item) const;
@@ -198,16 +212,21 @@ class FileBrowserTreePanel : public FileBrowserTreePanelWx {
     void SetClipboardPaths(const std::vector<DeletePrompt>& paths, FileManagerClipboard::Operation operation);
     void PastePaths(const wxFileName& destination);
     [[nodiscard]] wxFileName PasteDestination(const wxFileName& path) const;
+    void BeginCreateFile();
+    void DiscardPendingNewFileItem();
     void CreateFolder();
     [[nodiscard]] bool CanRenameItem(const wxDataViewItem& item) const;
     [[nodiscard]] bool IsEditingName() const;
     void SetNameEditing(bool editing);
     void BeginRename(const wxDataViewItem& item);
+    void HandleIdle(wxIdleEvent& event);
     void HandleTreeFocus(wxFocusEvent& event);
     void HandleTreeChar(wxKeyEvent& event);
     void HandleItemStartEditing(wxDataViewEvent& event);
     void HandleItemEditingDone(wxDataViewEvent& event);
     void HandleNameEdited(const wxDataViewItem& item, const wxString& newName);
+    void HandleCreateFile(const wxFileName& directory, std::uint64_t generation, const wxDataViewItem& pendingItem,
+                          const wxString& newName);
     void HandleRename(const wxFileName& directory, const MovePrompt& source, const wxString& newName);
     [[nodiscard]] std::vector<DeletePrompt> GetSelectedDeletePaths() const;
     void MoveToTrash(const std::vector<DeletePrompt>& paths);

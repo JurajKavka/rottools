@@ -35,6 +35,20 @@ bool IsLeafName(const fs::path& name) {
     return !name.empty() && name != "." && name != ".." && !name.has_root_path() && name == name.filename();
 }
 
+bool IsValidNewName(const fs::path& name) {
+    const auto& nativeName = name.native();
+    if (!IsLeafName(name) || nativeName.find(fs::path::value_type{}) != fs::path::string_type::npos) {
+        return false;
+    }
+#ifdef _WIN32
+    // Win32 interprets colons as stream separators and strips trailing dots and spaces.
+    if (nativeName.find(L':') != std::wstring::npos || nativeName.ends_with(L'.') || nativeName.ends_with(L' ')) {
+        return false;
+    }
+#endif
+    return true;
+}
+
 std::error_code CheckDirectory(const fs::path& directory) {
     std::error_code ec;
     const fs::file_status status = fs::status(directory.empty() ? fs::path{"."} : directory, ec);
@@ -290,7 +304,7 @@ std::vector<Result> TransferMany(const std::vector<fs::path>& sources, const fs:
 
 Result CreateNewDirectory(const fs::path& parent, const fs::path& name) {
     Result result{parent / name};
-    if (!IsLeafName(name)) {
+    if (!IsValidNewName(name)) {
         result.error = Error(std::errc::invalid_argument);
     } else if (result.error = CheckDirectory(parent); !result.error) {
         std::error_code ec;
@@ -303,7 +317,7 @@ Result CreateNewDirectory(const fs::path& parent, const fs::path& name) {
 
 Result CreateTextFile(const fs::path& parent, const fs::path& name) {
     Result result{parent / name};
-    if (!IsLeafName(name)) {
+    if (!IsValidNewName(name)) {
         result.error = Error(std::errc::invalid_argument);
         return result;
     }
@@ -342,16 +356,9 @@ Result CreateTextFile(const fs::path& parent, const fs::path& name) {
 }
 
 Result Rename(const fs::path& source, const fs::path& newName) {
-    const auto& name = newName.native();
-    if (!IsLeafName(newName) || name.find(fs::path::value_type{}) != fs::path::string_type::npos) {
+    if (!IsValidNewName(newName)) {
         return {source, {}, Error(std::errc::invalid_argument)};
     }
-#ifdef _WIN32
-    // Win32 interprets colons as stream separators and strips trailing dots and spaces.
-    if (name.find(L':') != std::wstring::npos || name.ends_with(L'.') || name.ends_with(L' ')) {
-        return {source, {}, Error(std::errc::invalid_argument)};
-    }
-#endif
     const fs::path normalized = WithoutTrailingSeparator(source);
     Result result{normalized, normalized.parent_path() / newName};
     if (result.error = CheckSource(normalized); result.error) {

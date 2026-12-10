@@ -14,7 +14,8 @@ class FileBrowserTreePanelFrame : public wxFrame {
     FileBrowserTreePanelFrame()
         : wxFrame(nullptr, wxID_ANY, "Test: File Browser", wxDefaultPosition, wxSize(400, 600)) {
         auto* treePanel = new FileBrowserTreePanel(
-            this, {.selectNewFolderName = std::bind_front(&FileBrowserTreePanelFrame::HandleSelectNewFolderName, this),
+            this, {.onCreateFileError = std::bind_front(&FileBrowserTreePanelFrame::HandleCreateFileError, this),
+                   .selectNewFolderName = std::bind_front(&FileBrowserTreePanelFrame::HandleSelectNewFolderName, this),
                    .onCreateFolderError = std::bind_front(&FileBrowserTreePanelFrame::HandleCreateFolderError, this),
                    .onConfirmMoveToTrash = std::bind_front(&FileBrowserTreePanelFrame::HandleConfirmMoveToTrash, this),
                    .onConfirmPermanentlyDelete =
@@ -42,6 +43,13 @@ class FileBrowserTreePanelFrame : public wxFrame {
             return std::nullopt;
         }
         return dialog.GetValue();
+    }
+
+    void HandleCreateFileError(const FileBrowserTreePanel::CreateFileError& error) {
+        const wxString detail = wxString::FromUTF8(error.error.message().c_str());
+        const wxString message =
+            wxString::Format(_("Could not create file \"%s\": %s"), error.name.c_str(), detail.c_str());
+        wxMessageBox(message, _("New File"), wxOK | wxICON_ERROR, this);
     }
 
     void HandleCreateFolderError(const FileBrowserTreePanel::CreateFolderError& error) {

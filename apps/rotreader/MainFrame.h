@@ -136,6 +136,7 @@ class MainFrame : public MainFrameWx {
     MarkdownPreviewOptions GetPreviewOptions(ScrollBehavior scrollBehavior = ScrollBehavior::ResetToTop) const;
     void HandleFileTreeBrowserHomeRequested();
     void HandleFileTreeBrowserCloseRequested();
+    void HandleFileTreeBrowserCreateFileError(const FileBrowserTreePanel::CreateFileError& error);
     std::optional<wxString> HandleFileTreeBrowserSelectFolderName(const std::optional<wxString>& previousName);
     void HandleFileTreeBrowserCreateFolderError(const FileBrowserTreePanel::CreateFolderError& error);
     bool HandleFileTreeBrowserConfirmMoveToTrash(const std::vector<FileBrowserTreePanel::DeletePrompt>& paths);
