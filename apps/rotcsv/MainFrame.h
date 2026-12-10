@@ -166,6 +166,7 @@ class MainFrame final : public MainFrameWx {
     void HandleDirectoryChanged(const wxFileName& directory);
     void HandleBrowserWatcherChange();
     void HandleDocumentWatcherChange();
+    void HandleBrowserCreateFileError(const FileBrowserTreePanel::CreateFileError& error);
     std::optional<wxString> HandleSelectBrowserFolderName(const std::optional<wxString>& previousName);
     void HandleBrowserCreateFolderError(const FileBrowserTreePanel::CreateFolderError& error);
     bool HandleConfirmBrowserMoveToTrash(const std::vector<FileBrowserTreePanel::DeletePrompt>& paths);

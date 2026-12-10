@@ -61,6 +61,11 @@ int main() {
         Expect(manager::CreateNewDirectory(root, "copies").Succeeded(), "create destination");
         Expect(manager::CreateNewDirectory(root, "moved").Succeeded(), "create move destination");
         Expect(manager::CreateTextFile(source, "note.txt").Succeeded(), "create empty text file");
+        Expect(!manager::CreateTextFile(source, "").Succeeded(), "reject empty filename");
+        Expect(!manager::CreateTextFile(source, "..").Succeeded(), "reject parent traversal filename");
+        Expect(!manager::CreateTextFile(source, "nested/note.txt").Succeeded(), "reject path separator in filename");
+        Expect(!manager::CreateTextFile(source, std::string("bad\0name.txt", 12)).Succeeded(),
+               "reject embedded NUL in filename");
         {
             std::ofstream file(source / "note.txt", std::ios::binary);
             file << "hello";

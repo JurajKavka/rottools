@@ -140,6 +140,7 @@ MainFrame::MainFrame(wxWindow* parent, const wxFileName& initialDirectory) : Mai
          .onDirectoryChanged = std::bind_front(&MainFrame::HandleFileTreeBrowserDirectoryChanged, this),
          .onHomeRequested = std::bind_front(&MainFrame::HandleFileTreeBrowserHomeRequested, this),
          .onCloseRequested = std::bind_front(&MainFrame::HandleFileTreeBrowserCloseRequested, this),
+         .onCreateFileError = std::bind_front(&MainFrame::HandleFileTreeBrowserCreateFileError, this),
          .selectNewFolderName = std::bind_front(&MainFrame::HandleFileTreeBrowserSelectFolderName, this),
          .onCreateFolderError = std::bind_front(&MainFrame::HandleFileTreeBrowserCreateFolderError, this),
          .onConfirmMoveToTrash = std::bind_front(&MainFrame::HandleFileTreeBrowserConfirmMoveToTrash, this),
@@ -850,6 +851,13 @@ void MainFrame::HandleFileTreeBrowserHomeRequested() {
 
 void MainFrame::HandleFileTreeBrowserCloseRequested() {
     HideFileBrowser();
+}
+
+void MainFrame::HandleFileTreeBrowserCreateFileError(const FileBrowserTreePanel::CreateFileError& error) {
+    const wxString detail = wxString::FromUTF8(error.error.message().c_str());
+    const wxString message =
+        wxString::Format(_("Could not create file \"%s\": %s"), error.name.c_str(), detail.c_str());
+    wxMessageBox(message, _("New File"), wxOK | wxICON_ERROR, this);
 }
 
 std::optional<wxString> MainFrame::HandleFileTreeBrowserSelectFolderName(const std::optional<wxString>& previousName) {
