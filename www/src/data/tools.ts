@@ -1,3 +1,4 @@
+import rotcsvVersionFile from '../../../apps/rotcsv/VERSION?raw';
 import rotpadVersionFile from '../../../apps/rotpad/VERSION?raw';
 import rotreaderVersionFile from '../../../apps/rotreader/VERSION?raw';
 
@@ -72,6 +73,7 @@ function downloadUrl(slug: string, version: string, file: string): string {
 
 const ROTREADER_VERSION = rotreaderVersionFile.trim();
 const ROTPAD_VERSION = rotpadVersionFile.trim();
+const ROTCSV_VERSION = rotcsvVersionFile.trim();
 
 export const tools: Tool[] = [
   {
@@ -198,6 +200,65 @@ export const tools: Tool[] = [
           'rotpad',
           ROTPAD_VERSION,
           buildFileName('rotpad', ROTPAD_VERSION, 'linux', 'x86_64', 'tar.gz'),
+        ),
+      },
+    ],
+  },
+  {
+    slug: 'rotcsv',
+    displayName: 'ROT csv',
+    tagline: 'A native CSV table and source editor.',
+    version: ROTCSV_VERSION,
+    icon: 'rotcsv-rottools-logo.svg',
+    downloads: [
+      {
+        platform: 'macos',
+        label: 'Apple Silicon',
+        note: '.dmg',
+        href: downloadUrl(
+          'rotcsv',
+          ROTCSV_VERSION,
+          buildFileName('rotcsv', ROTCSV_VERSION, 'macos', 'arm64', 'dmg'),
+        ),
+      },
+      {
+        platform: 'windows',
+        label: 'Installer',
+        note: '64-bit · .exe',
+        href: downloadUrl(
+          'rotcsv',
+          ROTCSV_VERSION,
+          buildFileName('rotcsv', ROTCSV_VERSION, 'windows', 'amd64', 'exe'),
+        ),
+      },
+      {
+        platform: 'windows',
+        label: 'Portable',
+        note: '64-bit · .zip',
+        href: downloadUrl(
+          'rotcsv',
+          ROTCSV_VERSION,
+          buildFileName('rotcsv', ROTCSV_VERSION, 'windows', 'amd64', 'zip'),
+        ),
+      },
+      {
+        platform: 'linux',
+        label: 'Debian / Ubuntu',
+        note: 'x86-64 · .deb',
+        href: downloadUrl(
+          'rotcsv',
+          ROTCSV_VERSION,
+          buildFileName('rotcsv', ROTCSV_VERSION, 'linux', 'x86_64', 'deb'),
+        ),
+      },
+      {
+        platform: 'linux',
+        label: 'Archive',
+        note: 'x86-64 · .tar.gz',
+        href: downloadUrl(
+          'rotcsv',
+          ROTCSV_VERSION,
+          buildFileName('rotcsv', ROTCSV_VERSION, 'linux', 'x86_64', 'tar.gz'),
         ),
       },
     ],
