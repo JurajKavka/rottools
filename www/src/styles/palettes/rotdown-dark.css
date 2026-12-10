@@ -29,6 +29,7 @@
      3.26:1 on #17171a, below the 4.5:1 needed for link text; this is 5.79:1. */
   --tool-rotreader-accent: #8585ff;
   --tool-rotpad-accent: #85bd85;
+  --tool-rotcsv-accent: #2ec774;
 
   --rd-accent: var(--tool-rotreader-accent);
   --rd-accent-hover: #adadff;
@@ -58,6 +59,7 @@
 
     --tool-rotreader-accent: #8585ff;
     --tool-rotpad-accent: #85bd85;
+    --tool-rotcsv-accent: #2ec774;
 
     --rd-accent: var(--tool-rotreader-accent);
     --rd-accent-hover: #adadff;

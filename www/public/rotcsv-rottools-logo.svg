@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg
+   width="1024"
+   height="1024"
+   viewBox="0 0 1024 1024"
+   version="1.1"
+   id="macOS-icon-template"
+   sodipodi0:docname="rotcsv-logo.svg"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg"
+   xmlns:sodipodi0="http://sodipodi.sourceforge.net/DTD/sodipodi-0.0.dtd">
+  <sodipodi0:namedview
+     id="namedview"
+     pagecolor="#e9e9ec"
+     bordercolor="#666666"
+     borderopacity="0.5"
+     showgrid="false">
+    <sodipodi0:guide
+       position="100,1720"
+       orientation="1,0"
+       id="guideL" />
+    <sodipodi0:guide
+       position="924,1720"
+       orientation="1,0"
+       id="guideR" />
+    <sodipodi0:guide
+       position="100,1820"
+       orientation="0,1"
+       id="guideT" />
+    <sodipodi0:guide
+       position="100,796"
+       orientation="0,1"
+       id="guideB" />
+  </sodipodi0:namedview>
+  <defs
+     id="defs">
+    <path
+       id="squirclePath"
+       d="m 512,100 c -206.3,0 -288,5.5 -349,66.5 -57.5,57.5 -63,139.2 -63,345.5 0,206.3 5.5,288 63,346.5 61,60 142.7,65.5 349,65.5 206.3,0 288,-5.5 346.5,-65.5 C 918.5,800 924,718.3 924,512 924,305.7 918.5,224 858.5,163 800,105.5 718.3,100 512,100 Z" />
+    <clipPath
+       id="squircleClip"
+       clipPathUnits="userSpaceOnUse">
+      <use
+         href="#squirclePath"
+         id="clipUse" />
+    </clipPath>
+  </defs>
+  <g
+     id="layerIcon"
+     style="display:inline">
+    <g
+       id="iconExport">
+      <rect
+         x="0"
+         y="0"
+         width="1024"
+         height="1024"
+         id="exportSpacer"
+         style="fill:none;stroke:none" />
+      <g
+         id="iconClipped">
+        <rect
+           id="squircleBase"
+           x="0"
+           y="0"
+           width="1024"
+           height="1024"
+           fill="#ffffff" />
+        <rect
+           x="0"
+           y="0"
+           width="1024"
+           height="1024"
+           id="bgGreen"
+           style="fill:#1e824c;fill-opacity:1" />
+        <g
+           id="tableGlyph">
+          <rect
+             x="224"
+             y="268"
+             width="172"
+             height="112"
+             rx="24"
+             fill="#ffffff"
+             id="headerCell0" />
+          <rect
+             x="426"
+             y="268"
+             width="172"
+             height="112"
+             rx="24"
+             fill="#ffffff"
+             id="headerCell1" />
+          <rect
+             x="628"
+             y="268"
+             width="172"
+             height="112"
+             rx="24"
+             fill="#ffffff"
+             id="headerCell2" />
+          <rect
+             x="224"
+             y="416"
+             width="172"
+             height="152"
+             rx="24"
+             fill="#d7f7e4"
+             id="bodyCell10" />
+          <rect
+             x="426"
+             y="416"
+             width="172"
+             height="152"
+             rx="24"
+             fill="#d7f7e4"
+             id="bodyCell11" />
+          <rect
+             x="628"
+             y="416"
+             width="172"
+             height="152"
+             rx="24"
+             fill="#d7f7e4"
+             id="bodyCell12" />
+          <rect
+             x="224"
+             y="600"
+             width="172"
+             height="152"
+             rx="24"
+             fill="#d7f7e4"
+             id="bodyCell20" />
+          <rect
+             x="426"
+             y="600"
+             width="172"
+             height="152"
+             rx="24"
+             fill="#d7f7e4"
+             id="bodyCell21" />
+          <rect
+             x="628"
+             y="600"
+             width="172"
+             height="152"
+             rx="24"
+             fill="#d7f7e4"
+             id="bodyCell22" />
+        </g>
+      </g>
+    </g>
+  </g>
+</svg>
