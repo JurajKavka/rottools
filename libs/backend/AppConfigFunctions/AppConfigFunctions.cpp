@@ -10,6 +10,7 @@ constexpr auto kEditorFontSetting = "/editor/font";
 constexpr auto kFileBrowserKeyboardLayoutSetting = "/fileBrowser/keyboardLayout";
 constexpr auto kFileBrowserDefaultDirectorySetting = "/fileBrowser/defaultDirectory";
 constexpr auto kBookmarksGroup = "/bookmarks";
+constexpr auto kAppAppearanceSetting = "/ui/appearance";
 
 class ScopedConfigPath final {
    public:
@@ -164,6 +165,33 @@ void SaveBookmarks(const std::vector<Bookmark>& bookmarks) {
         config->Write(BookmarkConfigKey(index, "path"), bookmark.path.GetFullPath());
     }
     config->Flush();
+}
+
+AppAppearance LoadAppAppearance() {
+    wxString stored;
+    if (!wxConfigBase::Get()->Read(kAppAppearanceSetting, &stored)) {
+        return AppAppearance::System;
+    }
+    if (stored == "light") {
+        return AppAppearance::Light;
+    }
+    if (stored == "dark") {
+        return AppAppearance::Dark;
+    }
+    return AppAppearance::System;
+}
+
+void SaveAppAppearance(AppAppearance appearance) {
+    wxConfigBase* config = wxConfigBase::Get();
+    wxString encoded = "system";
+    if (appearance == AppAppearance::Light) {
+        encoded = "light";
+    } else if (appearance == AppAppearance::Dark) {
+        encoded = "dark";
+    }
+    if (config->Write(kAppAppearanceSetting, encoded)) {
+        config->Flush();
+    }
 }
 
 }  // namespace rottools

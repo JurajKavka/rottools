@@ -11,3 +11,7 @@ endif()
 if(ROTTOOLS_BUILD_ROTCSV)
     add_subdirectory(rotcsv)
 endif()
+
+if(ROTTOOLS_BUILD_ROTDIFF)
+    add_subdirectory(rotdiff)
+endif()

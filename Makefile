@@ -7,10 +7,12 @@
         rotpad-run rotpad-run-fg rotpad-package rotpad-icons rotpad-clean \
         rotcsv rotcsv-all rotcsv-dev rotcsv-build rotcsv-rebuild \
         rotcsv-run rotcsv-run-fg rotcsv-package rotcsv-icons rotcsv-clean \
-        run-filetree run-keyboardbindings run-flatbuttons run-headerpanel run-icons run-htmlsource run-texteditor run-scintillatexteditor \
+        rotdiff rotdiff-all rotdiff-dev rotdiff-build rotdiff-rebuild \
+        rotdiff-run rotdiff-run-fg rotdiff-package rotdiff-clean \
+        run-filetree run-filetreeview run-filemanagertree run-keyboardbindings run-flatbuttons run-headerpanel run-icons run-htmlsource run-texteditor run-scintillatexteditor \
         run-textfilepreviewdialog \
         run-dirscan run-md2html run-helpers run-filemanager run-csvparser run-csveditor run-csvfilepreviewdialog run-syntaxhighlighter \
-        build-icons build-texteditor build-scintillatexteditor build-textfilepreviewdialog build-csveditor build-csvfilepreviewdialog \
+        build-icons build-filetreeview build-filemanagertree build-texteditor build-scintillatexteditor build-textfilepreviewdialog build-csveditor build-csvfilepreviewdialog \
         build-webview build-filedrop \
         format check clean _demos
 
@@ -124,6 +126,33 @@ rotcsv-icons:             ## Generate rotcsv's icons from its master SVG
 rotcsv-clean:             ## Remove only rotcsv's isolated build
 	$(MAKE) -C apps/rotcsv clean
 
+##@ App — rotdiff
+rotdiff: rotdiff-dev      ## Configure, build, and run rotdiff
+
+rotdiff-all:              ## Clean, build, and run rotdiff
+	$(MAKE) -C apps/rotdiff all
+
+rotdiff-dev:              ## Incrementally build and run rotdiff
+	$(MAKE) -C apps/rotdiff dev
+
+rotdiff-build:            ## Configure and build only rotdiff
+	$(MAKE) -C apps/rotdiff build
+
+rotdiff-rebuild:          ## Rebuild rotdiff without explicitly reconfiguring
+	$(MAKE) -C apps/rotdiff rebuild
+
+rotdiff-run:              ## Launch rotdiff
+	$(MAKE) -C apps/rotdiff run
+
+rotdiff-run-fg:           ## Run rotdiff in the foreground
+	$(MAKE) -C apps/rotdiff run-fg
+
+rotdiff-package:          ## Build and package only rotdiff
+	$(MAKE) -C apps/rotdiff package
+
+rotdiff-clean:            ## Remove only rotdiff's isolated build
+	$(MAKE) -C apps/rotdiff clean
+
 ##@ Graphics
 # The suite logo has no binary, so it produces only the favicon set and the
 # square PNGs the website uses.
@@ -151,6 +180,18 @@ run-icons: build-icons ## Run Icons smoke app (rottools::ui_icons)
 run-filetree: _demos   ## FileBrowserTreePanel   (rottools::ui_filetree)
 	cmake --build build --target rottools_ui_filetree_app
 	./build/libs/ui/FileBrowserTreePanel/rottools_ui_filetree_app
+
+build-filetreeview: _demos ## Build FileTreeView smoke app (rottools::ui_filetreeview)
+	cmake --build build --target rottools_ui_filetreeview_app
+
+run-filetreeview: build-filetreeview ## Run FileTreeView smoke app (rottools::ui_filetreeview)
+	./build/libs/ui/FileTreeView/rottools_ui_filetreeview_app
+
+build-filemanagertree: _demos ## Build FileManagerTreePanel smoke app (rottools::ui_filemanagertree)
+	cmake --build build --target rottools_ui_filemanagertree_app
+
+run-filemanagertree: build-filemanagertree ## Run FileManagerTreePanel smoke app (rottools::ui_filemanagertree)
+	./build/libs/ui/FileManagerTreePanel/rottools_ui_filemanagertree_app
 
 run-keyboardbindings: _demos ## KeyboardBindings focus and dispatch demo
 	cmake --build build --target rottools_ui_keyboardbindings_app
