@@ -13,6 +13,12 @@ enum class BookmarkKind {
     Document,
 };
 
+enum class AppAppearance {
+    System,
+    Light,
+    Dark,
+};
+
 struct Bookmark {
     BookmarkKind kind = BookmarkKind::Document;
     wxFileName path;
@@ -43,5 +49,11 @@ void SaveDefaultFileBrowserDirectory(const wxFileName& directory);
 
 /** Replace the path bookmarks in the current application's settings store. */
 void SaveBookmarks(const std::vector<Bookmark>& bookmarks);
+
+/** Load the configured application appearance mode, defaulting to System. */
+[[nodiscard]] AppAppearance LoadAppAppearance();
+
+/** Persist the application appearance mode in the current application's settings store. */
+void SaveAppAppearance(AppAppearance appearance);
 
 }  // namespace rottools
