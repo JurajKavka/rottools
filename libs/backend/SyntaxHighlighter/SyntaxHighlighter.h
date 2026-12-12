@@ -17,6 +17,12 @@ enum class Syntax {
     Shell,
     Java,
     Xml,
+    Json,
+    Yaml,
+    CMake,
+    Makefile,
+    Css,
+    Html,
 };
 
 enum class ReferenceFormat { PlainText, Csv, Sql, JavaScript, TypeScript, Python, Cpp, Shell, Java, Xml };
@@ -44,6 +50,8 @@ struct Style {
 
 [[nodiscard]] ReferenceFormat GetReferenceFormat(const wxFileName& filePath);
 [[nodiscard]] Syntax GetReferenceSyntax(ReferenceFormat format);
+/** Determine a Scintilla syntax from a file's name or extension. */
+[[nodiscard]] Syntax GetSyntaxForPath(const wxFileName& filePath);
 
 /** Return the Scintilla lexer settings and style overrides for the requested syntax. */
 [[nodiscard]] Lexer GetLexer(Syntax syntax);

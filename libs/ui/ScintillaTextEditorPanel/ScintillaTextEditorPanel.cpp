@@ -59,7 +59,7 @@ ScintillaTextEditorPanel::ScintillaTextEditorPanel(wxWindow* parent, Options opt
     m_textEditor->SetEOLMode(wxSTC_EOL_LF);
 #endif
 
-    ApplyEditorStyles(wxFontInfo(12).Family(wxFONTFAMILY_TELETYPE));
+    ApplyBaseEditorStyles(wxFontInfo(12).Family(wxFONTFAMILY_TELETYPE));
     ApplySelectionColours();
 
     wxSizer* mainSizer = GetSizer();
@@ -69,7 +69,7 @@ ScintillaTextEditorPanel::ScintillaTextEditorPanel(wxWindow* parent, Options opt
     if (m_options.lineNumbers) {
         m_textEditor->Bind(wxEVT_STC_MODIFIED, &ScintillaTextEditorPanel::HandleEditorMetricsChanged, this);
         m_textEditor->Bind(wxEVT_STC_ZOOM, &ScintillaTextEditorPanel::HandleEditorMetricsChanged, this);
-        UpdateLineNumberMarginWidth();
+        UpdateBaseLineNumberMarginWidth(3);
     }
     if (m_callbacks.onEditorContextMenuOpening) {
         m_textEditor->Bind(wxEVT_MENU_OPEN, &ScintillaTextEditorPanel::HandleEditorMenuOpen, this);
@@ -242,6 +242,11 @@ bool ScintillaTextEditorPanel::ConfirmOverwriteExternalChanges(const wxFileName&
 }
 
 void ScintillaTextEditorPanel::LoadText(const wxString& text, LoadBehavior loadBehavior) {
+    HandleBeforeLoadText();
+    LoadTextInternal(text, loadBehavior);
+}
+
+void ScintillaTextEditorPanel::LoadTextInternal(const wxString& text, LoadBehavior loadBehavior) {
     m_textEditor->SetReadOnly(false);
     UpdateEolModeForText(text);
 
@@ -273,6 +278,14 @@ void ScintillaTextEditorPanel::LoadText(const wxString& text, LoadBehavior loadB
     m_textEditor->SetXOffset(0);
     UpdateLineNumberMarginWidth();
     m_textEditor->SetReadOnly(m_options.readOnly);
+}
+
+void ScintillaTextEditorPanel::SetSyntax(Syntax syntax) {
+    if (m_options.syntax == syntax) {
+        return;
+    }
+    m_options.syntax = syntax;
+    ApplyLexer();
 }
 
 wxString ScintillaTextEditorPanel::GetText() const {
@@ -520,7 +533,36 @@ void ScintillaTextEditorPanel::NotifyError(ErrorCode errorCode, const wxFileName
     }
 }
 
-void ScintillaTextEditorPanel::ApplyEditorStyles(const wxFont& font) {
+void ScintillaTextEditorPanel::ApplyLexer() {
+    const auto lexer = SyntaxHighlighter::GetLexer(m_options.syntax);
+    m_textEditor->SetLexer(lexer.id);
+    m_textEditor->ClearDocumentStyle();
+    m_textEditor->SetKeyWords(0, lexer.keywords);
+    if (lexer.property) {
+        m_textEditor->SetProperty(lexer.property->name, lexer.property->value);
+    }
+    ApplyEditorStyles(GetEditorFont());
+    UpdateLineNumberMarginWidth();
+    m_textEditor->Colourise(0, -1);
+}
+
+wxStyledTextCtrl* ScintillaTextEditorPanel::GetTextEditor() const {
+    return m_textEditor;
+}
+
+const ScintillaTextEditorPanel::Options& ScintillaTextEditorPanel::GetOptions() const {
+    return m_options;
+}
+
+int ScintillaTextEditorPanel::GetLineNumberMarginDigits() const {
+    int digitCount = 1;
+    for (int lineCount = std::max(1, m_textEditor->GetLineCount()); lineCount >= 10; lineCount /= 10) {
+        ++digitCount;
+    }
+    return std::max(3, digitCount);
+}
+
+void ScintillaTextEditorPanel::ApplyBaseEditorStyles(const wxFont& font) {
     const wxColour foreground = wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOWTEXT);
     const wxColour background = wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOW);
 
@@ -551,6 +593,11 @@ void ScintillaTextEditorPanel::ApplyEditorStyles(const wxFont& font) {
     }
 }
 
+void ScintillaTextEditorPanel::ApplyEditorStyles(const wxFont& font) {
+    ApplyBaseEditorStyles(font);
+    HandleApplyCustomStyles();
+}
+
 void ScintillaTextEditorPanel::ApplySelectionColours() {
 #ifndef __WXOSX__
     // Cocoa supplies Scintilla's native selection appearance. Overriding its
@@ -577,21 +624,16 @@ void ScintillaTextEditorPanel::UpdateEolModeForText(const wxString& text) {
     }
 }
 
-void ScintillaTextEditorPanel::UpdateLineNumberMarginWidth() {
+void ScintillaTextEditorPanel::UpdateBaseLineNumberMarginWidth(int digitCount) {
     if (!m_options.lineNumbers) {
         return;
     }
 
-    int digitCount = 1;
-    for (int lineCount = std::max(1, m_textEditor->GetLineCount()); lineCount >= 10; lineCount /= 10) {
-        ++digitCount;
-    }
-
     // Three digits avoids constant resizing in small documents; larger files
     // grow and shrink the margin as their line-count digit count changes.
-    digitCount = std::max(3, digitCount);
+    const int clampedDigits = std::max(3, digitCount);
     wxString widthTemplate("_");
-    for (int digit = 0; digit < digitCount; ++digit) {
+    for (int digit = 0; digit < clampedDigits; ++digit) {
         widthTemplate += '9';
     }
 
@@ -599,6 +641,10 @@ void ScintillaTextEditorPanel::UpdateLineNumberMarginWidth() {
     if (m_textEditor->GetMarginWidth(0) != requiredWidth) {
         m_textEditor->SetMarginWidth(0, requiredWidth);
     }
+}
+
+void ScintillaTextEditorPanel::UpdateLineNumberMarginWidth() {
+    UpdateBaseLineNumberMarginWidth(GetLineNumberMarginDigits());
 }
 
 void ScintillaTextEditorPanel::HandleEditorMetricsChanged(wxStyledTextEvent& event) {

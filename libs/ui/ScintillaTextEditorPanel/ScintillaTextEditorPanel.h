@@ -194,14 +194,16 @@ class ScintillaTextEditorPanel : public ScintillaTextEditorPanelWx {
     [[nodiscard]] bool SaveFile(const wxFileName& filePath, bool missingFileRecreationConfirmed = false);
     [[nodiscard]] bool ConfirmOverwriteExternalChanges(const wxFileName& filePath,
                                                        bool missingFileRecreationConfirmed = false);
+    void ApplyLexer();
     void RequestDocumentWatch() const;
     void NotifyDocumentChanged(ChangeReason reason, const wxString& text, bool diskEntryChanged = false) const;
     void NotifyStatusChanged(Status status) const;
     void NotifyError(ErrorCode errorCode, const wxFileName& filePath) const;
+    void ApplyBaseEditorStyles(const wxFont& font);
     void ApplyEditorStyles(const wxFont& font);
     void ApplySelectionColours();
     void UpdateEolModeForText(const wxString& text);
-    void UpdateLineNumberMarginWidth();
+    void UpdateBaseLineNumberMarginWidth(int digitCount);
     void HandleEditorMetricsChanged(wxStyledTextEvent& event);
     void HandleEditorMenuOpen(wxMenuEvent& event);
     void HandleSystemColourChanged(wxSysColourChangedEvent& event);
@@ -227,12 +229,13 @@ class ScintillaTextEditorPanel : public ScintillaTextEditorPanelWx {
      */
     void LoadText(const wxString& text, LoadBehavior loadBehavior = LoadBehavior::ResetToTop);
 
+    void SetSyntax(Syntax syntax);
     [[nodiscard]] wxString GetText() const;
     [[nodiscard]] bool HasUnsavedChanges() const;
     void MarkSaved();
     void Undo();
     void Redo();
-    void Copy();
+    virtual void Copy();
     void Cut();
     void Paste();
     void SelectAll();
@@ -241,7 +244,7 @@ class ScintillaTextEditorPanel : public ScintillaTextEditorPanelWx {
     [[nodiscard]] bool CanCopy() const;
     [[nodiscard]] bool CanCut() const;
     [[nodiscard]] bool CanPaste() const;
-    [[nodiscard]] wxString GetSelectedText() const;
+    [[nodiscard]] virtual wxString GetSelectedText() const;
 
     /** Finds and selects the next match relative to the current selection. */
     bool FindText(const wxString& text, const TextSearchOptions& options = {});
@@ -266,4 +269,11 @@ class ScintillaTextEditorPanel : public ScintillaTextEditorPanelWx {
    protected:
     /** Process a change reported by the optional external document watcher. */
     void HandleDocumentWatcherChange();
+    [[nodiscard]] wxStyledTextCtrl* GetTextEditor() const;
+    [[nodiscard]] const Options& GetOptions() const;
+    void LoadTextInternal(const wxString& text, LoadBehavior loadBehavior);
+    void UpdateLineNumberMarginWidth();
+    virtual void HandleBeforeLoadText() {}
+    virtual void HandleApplyCustomStyles() {}
+    [[nodiscard]] virtual int GetLineNumberMarginDigits() const;
 };
