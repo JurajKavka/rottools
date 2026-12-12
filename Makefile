@@ -11,9 +11,9 @@
         rotdiff-run rotdiff-run-fg rotdiff-package rotdiff-clean \
         run-filetree run-filetreeview run-filemanagertree run-keyboardbindings run-flatbuttons run-headerpanel run-icons run-htmlsource run-texteditor run-scintillatexteditor \
         run-textfilepreviewdialog \
-        run-dirscan run-md2html run-helpers run-filemanager run-csvparser run-csveditor run-csvfilepreviewdialog run-syntaxhighlighter \
+        run-dirscan run-md2html run-helpers run-filemanager run-asyncfilemanager run-csvparser run-csveditor run-csvfilepreviewdialog run-syntaxhighlighter \
         build-icons build-filetreeview build-filemanagertree build-texteditor build-scintillatexteditor build-textfilepreviewdialog build-csveditor build-csvfilepreviewdialog \
-        build-webview build-filedrop \
+        build-asyncfilemanager build-webview build-filedrop \
         format check clean _demos
 
 ##@ General
@@ -250,6 +250,12 @@ run-syntaxhighlighter: _demos ## Run SyntaxHighlighter smoke app
 run-filemanager: _demos ## FileManagerBackend    (rottools::filemanager)
 	cmake --build build --target rottools_filemanager_app
 	./build/libs/backend/FileManagerBackend/rottools_filemanager_app
+
+build-asyncfilemanager: _demos ## Build AsyncFileManager smoke app (rottools::asyncfilemanager)
+	cmake --build build --target rottools_asyncfilemanager_app
+
+run-asyncfilemanager: build-asyncfilemanager ## AsyncFileManager      (rottools::asyncfilemanager)
+	./build/libs/backend/AsyncFileManager/rottools_asyncfilemanager_app
 
 run-md2html: _demos    ## MarkdownToHtmlAsync    (rottools::md2html)
 	cmake --build build --target rottools_md2html_app
