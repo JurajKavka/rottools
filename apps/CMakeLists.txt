@@ -15,3 +15,7 @@ endif()
 if(ROTTOOLS_BUILD_ROTDIFF)
     add_subdirectory(rotdiff)
 endif()
+
+if(ROTTOOLS_BUILD_ROTFM)
+    add_subdirectory(rotfm)
+endif()

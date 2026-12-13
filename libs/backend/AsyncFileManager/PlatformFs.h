@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <optional>
 #include <string>
 #include <system_error>
 #include <vector>
@@ -18,6 +19,8 @@ struct FileIdentity {
     std::uint64_t size = 0;
     std::int64_t mtimeNs = 0;
     std::int64_t ctimeNs = 0;
+    std::optional<std::int64_t> modifiedUnixSeconds;
+    std::optional<std::int64_t> createdUnixSeconds;
     std::uint64_t hardLinkCount = 1;
     std::uint32_t posixMode = 0;
     std::uint32_t winAttributes = 0;

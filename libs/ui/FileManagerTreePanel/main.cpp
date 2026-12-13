@@ -14,7 +14,7 @@ namespace {
 class FileManagerTreeFrame final : public wxFrame {
    public:
     FileManagerTreeFrame()
-        : wxFrame(nullptr, wxID_ANY, "Test: FileManagerTreePanel", wxDefaultPosition, wxSize(600, 620)) {
+        : wxFrame(nullptr, wxID_ANY, "Test: FileManagerTreePanel", wxDefaultPosition, wxSize(680, 620)) {
         auto* sizer = new wxBoxSizer(wxVERTICAL);
 
         auto* bar = new wxBoxSizer(wxHORIZONTAL);

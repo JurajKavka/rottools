@@ -258,11 +258,16 @@ FileIdentity IdentityFromPosixStat(const struct stat& st, const fs::path& pathFo
                  static_cast<std::int64_t>(st.st_mtimespec.tv_nsec);
     id.ctimeNs = static_cast<std::int64_t>(st.st_ctimespec.tv_sec) * 1'000'000'000LL +
                  static_cast<std::int64_t>(st.st_ctimespec.tv_nsec);
+    id.modifiedUnixSeconds = static_cast<std::int64_t>(st.st_mtimespec.tv_sec);
+    if (st.st_birthtimespec.tv_sec > 0) {
+        id.createdUnixSeconds = static_cast<std::int64_t>(st.st_birthtimespec.tv_sec);
+    }
 #else
     id.mtimeNs =
         static_cast<std::int64_t>(st.st_mtim.tv_sec) * 1'000'000'000LL + static_cast<std::int64_t>(st.st_mtim.tv_nsec);
     id.ctimeNs =
         static_cast<std::int64_t>(st.st_ctim.tv_sec) * 1'000'000'000LL + static_cast<std::int64_t>(st.st_ctim.tv_nsec);
+    id.modifiedUnixSeconds = static_cast<std::int64_t>(st.st_mtim.tv_sec);
 #endif
     id.hardLinkCount = static_cast<std::uint64_t>(st.st_nlink);
     id.posixMode = static_cast<std::uint32_t>(st.st_mode);
@@ -378,6 +383,18 @@ FILETIME NsToFileTime(std::int64_t ns) noexcept {
     return ft;
 }
 
+std::optional<std::int64_t> FileTimeToUnixSeconds(const FILETIME& ft) noexcept {
+    ULARGE_INTEGER uli{};
+    uli.LowPart = ft.dwLowDateTime;
+    uli.HighPart = ft.dwHighDateTime;
+    if (uli.QuadPart == 0) {
+        return std::nullopt;
+    }
+    constexpr ULONGLONG kTicksPerSecond = 10'000'000ULL;
+    constexpr std::int64_t kWinToUnixEpochSeconds = 11'644'473'600LL;
+    return static_cast<std::int64_t>(uli.QuadPart / kTicksPerSecond) - kWinToUnixEpochSeconds;
+}
+
 FileIdentity IdentityFromWinHandleInfo(const BY_HANDLE_FILE_INFORMATION& info, const fs::path& pathForName) {
     FileIdentity id;
     id.volumeId = static_cast<std::uint64_t>(info.dwVolumeSerialNumber);
@@ -386,6 +403,8 @@ FileIdentity IdentityFromWinHandleInfo(const BY_HANDLE_FILE_INFORMATION& info, c
     id.size = (static_cast<std::uint64_t>(info.nFileSizeHigh) << 32U) | static_cast<std::uint64_t>(info.nFileSizeLow);
     id.mtimeNs = FileTimeToNs(info.ftLastWriteTime);
     id.ctimeNs = FileTimeToNs(info.ftCreationTime);
+    id.modifiedUnixSeconds = FileTimeToUnixSeconds(info.ftLastWriteTime);
+    id.createdUnixSeconds = FileTimeToUnixSeconds(info.ftCreationTime);
     id.hardLinkCount = static_cast<std::uint64_t>(info.nNumberOfLinks);
     id.winAttributes = static_cast<std::uint32_t>(info.dwFileAttributes);
 
@@ -765,7 +784,17 @@ FileIdentity InspectPath(const fs::path& path, bool followSymlinks, std::error_c
         ec = std::error_code(errno, std::generic_category());
         return {};
     }
-    return IdentityFromPosixStat(st, path);
+    FileIdentity id = IdentityFromPosixStat(st, path);
+#if defined(__linux__) && defined(STATX_BTIME)
+    struct statx stx{};
+    const int stxFlags = followSymlinks ? 0 : AT_SYMLINK_NOFOLLOW;
+    if (::statx(AT_FDCWD, path.c_str(), stxFlags, STATX_BTIME, &stx) == 0) {
+        if ((stx.stx_mask & STATX_BTIME) != 0 && stx.stx_btime.tv_sec > 0) {
+            id.createdUnixSeconds = static_cast<std::int64_t>(stx.stx_btime.tv_sec);
+        }
+    }
+#endif
+    return id;
 #endif
 }
 

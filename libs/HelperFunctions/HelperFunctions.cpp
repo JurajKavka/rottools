@@ -81,6 +81,11 @@ std::filesystem::path ToFilesystemPath(const wxString& value) {
 #endif
 }
 
+wxString FromFilesystemPath(const std::filesystem::path& path) {
+    const auto u8 = path.u8string();
+    return wxString::FromUTF8(reinterpret_cast<const char*>(u8.data()), u8.size());
+}
+
 bool IsMarkdownFile(const wxFileName& filePath) {
     const wxString extension = filePath.GetExt().Lower();
     return extension == "md" || extension == "markdown";
