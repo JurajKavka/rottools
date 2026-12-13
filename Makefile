@@ -9,6 +9,8 @@
         rotcsv-run rotcsv-run-fg rotcsv-package rotcsv-icons rotcsv-clean \
         rotdiff rotdiff-all rotdiff-dev rotdiff-build rotdiff-rebuild \
         rotdiff-run rotdiff-run-fg rotdiff-package rotdiff-clean \
+        rotfm rotfm-all rotfm-dev rotfm-build rotfm-rebuild \
+        rotfm-run rotfm-run-fg rotfm-package rotfm-clean \
         run-filetree run-filetreeview run-filemanagertree run-keyboardbindings run-flatbuttons run-headerpanel run-icons run-htmlsource run-texteditor run-scintillatexteditor \
         run-textfilepreviewdialog \
         run-dirscan run-md2html run-helpers run-filemanager run-asyncfilemanager run-csvparser run-csveditor run-csvfilepreviewdialog run-syntaxhighlighter \
@@ -152,6 +154,33 @@ rotdiff-package:          ## Build and package only rotdiff
 
 rotdiff-clean:            ## Remove only rotdiff's isolated build
 	$(MAKE) -C apps/rotdiff clean
+
+##@ App — rotfm
+rotfm: rotfm-dev          ## Configure, build, and run rotfm
+
+rotfm-all:                ## Clean, build, and run rotfm
+	$(MAKE) -C apps/rotfm all
+
+rotfm-dev:                ## Incrementally build and run rotfm
+	$(MAKE) -C apps/rotfm dev
+
+rotfm-build:              ## Configure and build only rotfm
+	$(MAKE) -C apps/rotfm build
+
+rotfm-rebuild:            ## Rebuild rotfm without explicitly reconfiguring
+	$(MAKE) -C apps/rotfm rebuild
+
+rotfm-run:                ## Launch rotfm
+	$(MAKE) -C apps/rotfm run
+
+rotfm-run-fg:             ## Run rotfm in the foreground
+	$(MAKE) -C apps/rotfm run-fg
+
+rotfm-package:            ## Build and package only rotfm
+	$(MAKE) -C apps/rotfm package
+
+rotfm-clean:              ## Remove only rotfm's isolated build
+	$(MAKE) -C apps/rotfm clean
 
 ##@ Graphics
 # The suite logo has no binary, so it produces only the favicon set and the

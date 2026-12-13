@@ -30,6 +30,7 @@ struct FileTreeViewNode {
     wxString id;
     wxString label;
     IconKind icon = IconKind::DefaultFile;
+    bool isDirectory = false;
     bool isContainer = false;
     bool isGroup = false;
     bool isPendingInline = false;

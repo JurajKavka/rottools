@@ -102,6 +102,9 @@ std::string trimToStdString(const wxString& str);
 /** Convert wxString path text to a native filesystem path without losing Unicode. */
 [[nodiscard]] std::filesystem::path ToFilesystemPath(const wxString& value);
 
+/** Convert a native filesystem path to wxString without losing Unicode. */
+[[nodiscard]] wxString FromFilesystemPath(const std::filesystem::path& path);
+
 /** Returns true for .md and .markdown files, ignoring extension case. */
 [[nodiscard]] bool IsMarkdownFile(const wxFileName& filePath);
 

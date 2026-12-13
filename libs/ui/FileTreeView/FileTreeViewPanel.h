@@ -59,6 +59,7 @@ class FileTreeViewPanel : public wxPanel {
         bool showHeader = false;
         bool compactFolders = true;
         bool autoExpandAll = true;
+        bool sortItems = true;
         bool allowInlineRename = false;
         bool allowMultipleSelection = true;
         wxString nameColumnTitle = _("Name");
@@ -68,10 +69,14 @@ class FileTreeViewPanel : public wxPanel {
 
     struct Callbacks {
         std::function<void(const wxString& id)> onSelectionChanged;
+        std::function<void(const std::vector<wxString>& selectedIds)> onMultiSelectionChanged;
         std::function<void(const wxString& id)> onItemActivated;
         std::function<void(const std::vector<wxString>& selectedIds)> onContextMenu;
         std::function<void(const wxString& id)> onItemExpanding;
         std::function<void(const wxString& id)> onItemCollapsed;
+        std::function<void(unsigned int columnIndex)> onColumnHeaderClick;
+        std::function<void()> onFocused;
+        std::function<void()> onTabSwitchPaneRequested;
         std::function<bool(const wxString& id)> canRenameItem;
         std::function<void(const wxString& id, const wxString& newName)> onItemRenamed;
         std::function<void(const wxString& newName)> onPendingItemCommitted;
@@ -89,6 +94,8 @@ class FileTreeViewPanel : public wxPanel {
     void SetLayoutMode(LayoutMode layout);
     [[nodiscard]] LayoutMode GetLayoutMode() const;
     void SetCompactFolders(bool compact);
+    void SetNameColumnTitle(const wxString& title);
+    void SetExtraColumnTitle(std::size_t extraIndex, const wxString& title);
     void SetExtraColumns(std::vector<ColumnSpec> columns);
     void SetKeyboardLayout(FileBrowserKeyboardLayout layout);
 
@@ -96,10 +103,12 @@ class FileTreeViewPanel : public wxPanel {
     void CollapseAll();
     bool ExpandItemById(const wxString& id);
     bool SelectItemById(const wxString& id, bool notify = true);
+    void SelectAllItems(bool notify = true);
     void RefreshRows();
 
     [[nodiscard]] std::vector<wxString> GetSelectedIds() const;
     [[nodiscard]] std::optional<wxString> GetFocusedId() const;
+    [[nodiscard]] std::optional<wxString> GetCurrentItemId() const;
     [[nodiscard]] std::vector<wxString> GetAllLeafIds() const;
     [[nodiscard]] std::vector<wxString> GetAllItemIds() const;
 
@@ -153,10 +162,12 @@ class FileTreeViewPanel : public wxPanel {
     void HandleItemExpanding(wxDataViewEvent& event);
     void HandleItemCollapsed(wxDataViewEvent& event);
     void HandleItemContextMenu(wxDataViewEvent& event);
+    void HandleColumnHeaderClick(wxDataViewEvent& event);
     void HandleItemStartEditing(wxDataViewEvent& event);
     void HandleItemEditingDone(wxDataViewEvent& event);
     void HandleNameEdited(const wxDataViewItem& item, const wxString& newName);
     void HandleIdle(wxIdleEvent& event);
     void HandleTreeFocus(wxFocusEvent& event);
+    void HandleTreeKeyDown(wxKeyEvent& event);
     void HandleTreeChar(wxKeyEvent& event);
 };
