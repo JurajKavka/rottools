@@ -105,6 +105,18 @@ class MarkdownPreviewPanel : public WebViewPanel {
      */
     void Render(MarkdownPreviewOptions options);
 
+    /**
+     * @brief Opens the native print dialog for the currently rendered page.
+     *
+     * Does nothing when no document has finished rendering.
+     */
+    void Print();
+
+    /**
+     * @brief Returns true when a rendered document is available to print.
+     */
+    [[nodiscard]] bool CanPrint() const;
+
    private:
     MarkdownToHtmlAsync m_markdownParser;
     /// Identifies the newest asynchronous parse so late results from an older

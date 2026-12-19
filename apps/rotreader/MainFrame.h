@@ -77,6 +77,8 @@ class MainFrame : public MainFrameWx {
     void HandleEditToolClick(wxCommandEvent& event);
     void HandleSaveMenuItemClick(wxCommandEvent& event);
     void HandleSaveAsMenuItemClick(wxCommandEvent& event);
+    void HandlePrintMenuItemClick(wxCommandEvent& event);
+    void HandleUpdatePrintMenuItem(wxUpdateUIEvent& event);
     void HandleUndoMenuItemClick(wxCommandEvent& event);
     void HandleRedoMenuItemClick(wxCommandEvent& event);
     void HandleCopyMenuItemClick(wxCommandEvent& event);

@@ -41,6 +41,7 @@ class MainFrame final : public MainFrameWx {
     void HandleOpenFileMenuItemClick(wxCommandEvent& event);
     void HandleSaveMenuItemClick(wxCommandEvent& event);
     void HandleSaveAsMenuItemClick(wxCommandEvent& event);
+    void HandlePrintMenuItemClick(wxCommandEvent& event);
     void HandleUndoMenuItemClick(wxCommandEvent& event);
     void HandleRedoMenuItemClick(wxCommandEvent& event);
     void HandleCopyMenuItemClick(wxCommandEvent& event);

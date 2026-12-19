@@ -39,6 +39,12 @@ MainFrameWx::MainFrameWx( wxWindow* parent, wxWindowID id, const wxString& title
 	m_saveAsMenuItem = new wxMenuItem( m_fileMenu, wxID_SAVEAS, wxString( _("Save As...") ) + wxT('\t') + wxT("CTRL+SHIFT+S"), wxEmptyString, wxITEM_NORMAL );
 	m_fileMenu->Append( m_saveAsMenuItem );
 
+	m_fileMenu->AppendSeparator();
+
+	wxMenuItem* m_printMenuItem;
+	m_printMenuItem = new wxMenuItem( m_fileMenu, wxID_PRINT, wxString( _("Print") ) + wxT('\t') + wxT("CTRL+P"), wxEmptyString, wxITEM_NORMAL );
+	m_fileMenu->Append( m_printMenuItem );
+
 	MenuBar->Append( m_fileMenu, _("File") );
 
 	m_editMenu = new wxMenu();

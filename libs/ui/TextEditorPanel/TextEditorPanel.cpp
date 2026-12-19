@@ -1,5 +1,8 @@
 #include "TextEditorPanel.h"
 
+#include <wx/cmndata.h>
+#include <wx/intl.h>
+#include <wx/print.h>
 #include <wx/sizer.h>
 #include <wx/textctrl.h>
 #ifdef __WXOSX__
@@ -8,7 +11,11 @@
 
 #include <algorithm>
 
+#include "TextPrintout.h"
+
 namespace {
+constexpr int kPrintMarginMm = 15;
+
 long TextEditorStyle(bool wordWrapEnabled) {
     return wxTE_MULTILINE | (wordWrapEnabled ? 0 : wxTE_DONTWRAP);
 }
@@ -33,6 +40,8 @@ TextEditorPanel::TextEditorPanel(wxWindow* parent) : TextEditorPanelWx(parent) {
     m_textEditor->EmptyUndoBuffer();
     m_textEditor->DiscardEdits();
 }
+
+TextEditorPanel::~TextEditorPanel() = default;
 
 void TextEditorPanel::LoadText(const wxString& text, bool keepPosition) {
     long selectionStart = 0;
@@ -267,6 +276,36 @@ void TextEditorPanel::SetEditorFont(const wxFont& font) {
 
 wxFont TextEditorPanel::GetEditorFont() const {
     return m_textEditor->GetFont();
+}
+
+TextEditorPanel::PrintResult TextEditorPanel::Print(wxWindow* dialogParent, const wxString& documentTitle) {
+    if (!m_printData) {
+        m_printData = std::make_unique<wxPrintData>();
+    }
+
+    wxPrintDialogData printDialogData(*m_printData);
+    printDialogData.EnablePageNumbers(true);
+    printDialogData.EnableSelection(false);
+    printDialogData.EnablePrintToFile(true);
+    printDialogData.SetMinPage(1);
+
+    wxPageSetupDialogData pageSetupData(*m_printData);
+    pageSetupData.SetMarginTopLeft(wxPoint(kPrintMarginMm, kPrintMarginMm));
+    pageSetupData.SetMarginBottomRight(wxPoint(kPrintMarginMm, kPrintMarginMm));
+
+    const wxString title = documentTitle.IsEmpty() ? wxString(_("Untitled")) : documentTitle;
+    TextPrintout printout(title, GetText(), GetEditorFont(), pageSetupData);
+    wxPrinter printer(&printDialogData);
+    wxWindow* parent = dialogParent != nullptr ? dialogParent : this;
+    if (!printer.Print(parent, &printout, true)) {
+        if (wxPrinter::GetLastError() == wxPRINTER_ERROR) {
+            return PrintResult::Error;
+        }
+        return PrintResult::Cancelled;
+    }
+
+    *m_printData = printer.GetPrintDialogData().GetPrintData();
+    return PrintResult::Printed;
 }
 
 void TextEditorPanel::FocusEditor() {

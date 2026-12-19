@@ -23,6 +23,8 @@ class WebViewPanel : public WebViewPanelWx {
 
     void Copy();
     [[nodiscard]] bool CanCopy() const;
+    void Print();
+    [[nodiscard]] bool CanPrint() const;
     [[nodiscard]] wxString GetSelectedText() const;
     void FocusContent();
 
