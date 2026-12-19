@@ -212,7 +212,7 @@ MainFrame::MainFrame(wxWindow* parent, const wxFileName& initialDirectory)
     if (!startDir.IsOk() || !startDir.DirExists()) {
         startDir = wxFileName::DirName(wxGetCwd());
     }
-    OpenRepository(startDir);
+    CallAfter([this, startDir]() { OpenRepository(startDir); });
 }
 
 MainFrame::~MainFrame() {
@@ -493,9 +493,9 @@ void MainFrame::UpdateWindowTitle() {
     const wxString repoName = PathToWxString(m_repoInfo.repoRoot.filename());
     wxString title = repoName + " (" + m_repoInfo.branchName + ")";
     if (m_selectedFilePath) {
-        title = wxString::FromUTF8(*m_selectedFilePath) + " — " + title;
+        title = wxString::FromUTF8(*m_selectedFilePath) + wxString::FromUTF8(" — ") + title;
     }
-    SetTitle(title + " — " + kApplicationTitle);
+    SetTitle(title + wxString::FromUTF8(" — ") + kApplicationTitle);
 }
 
 void MainFrame::UpdateStatusBar() {
@@ -507,9 +507,10 @@ void MainFrame::UpdateStatusBar() {
     }
 
     const wxString repoName = PathToWxString(m_repoInfo.repoRoot.filename());
-    m_statusBar->SetStatusText(wxString::Format("%s (%s)  •  %s", repoName.c_str(), m_repoInfo.branchName.c_str(),
-                                                GitRepository::GetScopeDescription(m_compareScope).c_str()),
-                               0);
+    m_statusBar->SetStatusText(
+        wxString::Format(wxString::FromUTF8("%s (%s)  •  %s"), repoName.c_str(), m_repoInfo.branchName.c_str(),
+                         GitRepository::GetScopeDescription(m_compareScope).c_str()),
+        0);
 
     const std::size_t reviewedCount = static_cast<std::size_t>(std::ranges::count_if(
         m_changedFiles, [this](const GitChangedFile& file) { return m_reviewedPaths.contains(file.path); }));

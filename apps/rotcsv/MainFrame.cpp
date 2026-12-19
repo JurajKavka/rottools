@@ -35,17 +35,6 @@ constexpr auto kApplicationTitle = "ROT Csv";
 constexpr std::size_t kMaximumSearchSeedLength = 150;
 constexpr int kSourceSyncDelayMs = 180;
 constexpr int kFindDialogMarginDip = 12;
-
-enum {
-    kFirstRowAsHeaderMenuId = wxID_HIGHEST + 1,
-    kInsertRowAboveMenuId,
-    kInsertRowBelowMenuId,
-    kDeleteRowsMenuId,
-    kInsertColLeftMenuId,
-    kInsertColRightMenuId,
-    kDeleteColsMenuId,
-    kAutoSizeColsMenuId,
-};
 }  // namespace
 
 MainFrame::MainFrame(wxWindow* parent, const wxFileName& initialDirectory) : MainFrameWx(parent) {
@@ -159,17 +148,17 @@ MainFrame::MainFrame(wxWindow* parent, const wxFileName& initialDirectory) : Mai
     Bind(wxEVT_FIND_REPLACE_ALL, &MainFrame::HandleFindDialogReplaceAll, this);
     Bind(wxEVT_FIND_CLOSE, &MainFrame::HandleFindDialogClose, this);
 
-    Bind(wxEVT_MENU, &MainFrame::HandleFirstRowAsHeaderMenuItemClick, this, kFirstRowAsHeaderMenuId);
-    Bind(wxEVT_MENU, &MainFrame::HandleInsertRowAboveMenuItemClick, this, kInsertRowAboveMenuId);
-    Bind(wxEVT_MENU, &MainFrame::HandleInsertRowBelowMenuItemClick, this, kInsertRowBelowMenuId);
-    Bind(wxEVT_MENU, &MainFrame::HandleDeleteRowsMenuItemClick, this, kDeleteRowsMenuId);
-    Bind(wxEVT_MENU, &MainFrame::HandleInsertColumnLeftMenuItemClick, this, kInsertColLeftMenuId);
-    Bind(wxEVT_MENU, &MainFrame::HandleInsertColumnRightMenuItemClick, this, kInsertColRightMenuId);
-    Bind(wxEVT_MENU, &MainFrame::HandleDeleteColumnsMenuItemClick, this, kDeleteColsMenuId);
-    Bind(wxEVT_MENU, &MainFrame::HandleAutoSizeColumnsMenuItemClick, this, kAutoSizeColsMenuId);
-    Bind(wxEVT_UPDATE_UI, &MainFrame::HandleUpdateFirstRowAsHeaderMenuItem, this, kFirstRowAsHeaderMenuId);
-    Bind(wxEVT_UPDATE_UI, &MainFrame::HandleUpdateDeleteRowsMenuItem, this, kDeleteRowsMenuId);
-    Bind(wxEVT_UPDATE_UI, &MainFrame::HandleUpdateDeleteColumnsMenuItem, this, kDeleteColsMenuId);
+    Bind(wxEVT_MENU, &MainFrame::HandleFirstRowAsHeaderMenuItemClick, this, m_firstRowAsHeaderMenuId);
+    Bind(wxEVT_MENU, &MainFrame::HandleInsertRowAboveMenuItemClick, this, m_insertRowAboveMenuId);
+    Bind(wxEVT_MENU, &MainFrame::HandleInsertRowBelowMenuItemClick, this, m_insertRowBelowMenuId);
+    Bind(wxEVT_MENU, &MainFrame::HandleDeleteRowsMenuItemClick, this, m_deleteRowsMenuId);
+    Bind(wxEVT_MENU, &MainFrame::HandleInsertColumnLeftMenuItemClick, this, m_insertColLeftMenuId);
+    Bind(wxEVT_MENU, &MainFrame::HandleInsertColumnRightMenuItemClick, this, m_insertColRightMenuId);
+    Bind(wxEVT_MENU, &MainFrame::HandleDeleteColumnsMenuItemClick, this, m_deleteColsMenuId);
+    Bind(wxEVT_MENU, &MainFrame::HandleAutoSizeColumnsMenuItemClick, this, m_autoSizeColsMenuId);
+    Bind(wxEVT_UPDATE_UI, &MainFrame::HandleUpdateFirstRowAsHeaderMenuItem, this, m_firstRowAsHeaderMenuId);
+    Bind(wxEVT_UPDATE_UI, &MainFrame::HandleUpdateDeleteRowsMenuItem, this, m_deleteRowsMenuId);
+    Bind(wxEVT_UPDATE_UI, &MainFrame::HandleUpdateDeleteColumnsMenuItem, this, m_deleteColsMenuId);
 
     Bind(wxEVT_MENU, &MainFrame::HandleToggleFileBrowserMenuItemClick, this, wxID_TOGGLE_FILE_BROWSER_MENU_ITEM);
     Bind(wxEVT_MENU, &MainFrame::HandleToggleCsvSourceMenuItemClick, this, wxID_TOGGLE_MARKDOWN_EDITOR_PANEL_MENU_ITEM);
@@ -251,17 +240,17 @@ void MainFrame::ConfigureMenusAndToolbar() {
     }
 
     m_tableMenu = new wxMenu();
-    m_tableMenu->AppendCheckItem(kFirstRowAsHeaderMenuId, _("First Row As Header"));
+    m_tableMenu->AppendCheckItem(m_firstRowAsHeaderMenuId, _("First Row As Header"));
     m_tableMenu->AppendSeparator();
-    m_tableMenu->Append(kInsertRowAboveMenuId, _("Insert Row Above"));
-    m_tableMenu->Append(kInsertRowBelowMenuId, _("Insert Row Below"));
-    m_tableMenu->Append(kDeleteRowsMenuId, _("Delete Selected Row(s)"));
+    m_tableMenu->Append(m_insertRowAboveMenuId, _("Insert Row Above"));
+    m_tableMenu->Append(m_insertRowBelowMenuId, _("Insert Row Below"));
+    m_tableMenu->Append(m_deleteRowsMenuId, _("Delete Selected Row(s)"));
     m_tableMenu->AppendSeparator();
-    m_tableMenu->Append(kInsertColLeftMenuId, _("Insert Column Left"));
-    m_tableMenu->Append(kInsertColRightMenuId, _("Insert Column Right"));
-    m_tableMenu->Append(kDeleteColsMenuId, _("Delete Selected Column(s)"));
+    m_tableMenu->Append(m_insertColLeftMenuId, _("Insert Column Left"));
+    m_tableMenu->Append(m_insertColRightMenuId, _("Insert Column Right"));
+    m_tableMenu->Append(m_deleteColsMenuId, _("Delete Selected Column(s)"));
     m_tableMenu->AppendSeparator();
-    m_tableMenu->Append(kAutoSizeColsMenuId, _("Auto-Size Columns"));
+    m_tableMenu->Append(m_autoSizeColsMenuId, _("Auto-Size Columns"));
     MenuBar->Insert(2, m_tableMenu, _("Table"));
 
     if (wxMenuItem* soloItem = m_viewMenu->FindItem(wxID_SOLO_WEB_VIEW_PANEL_MENU_ITEM)) {
@@ -1299,7 +1288,7 @@ std::optional<wxFileName> MainFrame::HandleSelectSaveFile(const wxFileName& curr
 
 void MainFrame::HandleFirstRowAsHeaderChanged(bool enabled) {
     if (m_tableMenu != nullptr) {
-        m_tableMenu->Check(kFirstRowAsHeaderMenuId, enabled);
+        m_tableMenu->Check(m_firstRowAsHeaderMenuId, enabled);
     }
 }
 

@@ -4,6 +4,7 @@
 #include <wx/filename.h>
 #include <wx/splitter.h>
 #include <wx/timer.h>
+#include <wx/windowid.h>
 
 #include <cstddef>
 #include <memory>
@@ -30,6 +31,14 @@ class MainFrame final : public MainFrameWx {
     };
 
     wxMenu* m_tableMenu = nullptr;
+    wxWindowIDRef m_firstRowAsHeaderMenuId{wxWindow::NewControlId()};
+    wxWindowIDRef m_insertRowAboveMenuId{wxWindow::NewControlId()};
+    wxWindowIDRef m_insertRowBelowMenuId{wxWindow::NewControlId()};
+    wxWindowIDRef m_deleteRowsMenuId{wxWindow::NewControlId()};
+    wxWindowIDRef m_insertColLeftMenuId{wxWindow::NewControlId()};
+    wxWindowIDRef m_insertColRightMenuId{wxWindow::NewControlId()};
+    wxWindowIDRef m_deleteColsMenuId{wxWindow::NewControlId()};
+    wxWindowIDRef m_autoSizeColsMenuId{wxWindow::NewControlId()};
     wxMenuItem* m_macFileBrowserKeys = nullptr;
     wxMenuItem* m_windowsStyleFileBrowserKeys = nullptr;
     std::unique_ptr<BookmarkStore> m_bookmarkStore;

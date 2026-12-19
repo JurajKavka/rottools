@@ -179,8 +179,9 @@ void DiffSplitPanel::ShowComparison(const GitFileComparison& comparison) {
     if (comparison.left.isBinary || comparison.right.isBinary) {
         const wxString leftSize = comparison.left.exists ? FormatByteSize(comparison.left.byteSize) : _("missing");
         const wxString rightSize = comparison.right.exists ? FormatByteSize(comparison.right.byteSize) : _("missing");
-        const wxString detail = wxString::Format(_("Binary or non-UTF-8 file (%s vs %s) — text diff is not available."),
-                                                 leftSize.c_str(), rightSize.c_str());
+        const wxString detail =
+            wxString::Format(wxString::FromUTF8("Binary or non-UTF-8 file (%s vs %s) — text diff is not available."),
+                             leftSize.c_str(), rightSize.c_str());
         ShowMessage(relPath, detail);
         return;
     }
@@ -206,9 +207,10 @@ void DiffSplitPanel::ShowComparison(const GitFileComparison& comparison) {
     m_currentHunkIndex = m_hunks.empty() ? -1 : 0;
     m_showingDiff = true;
 
-    m_leftHeader->SetLabel(comparison.left.label + "  —  " + oldRelPath);
-    m_rightHeader->SetLabel(wxString::Format("%s  —  %s   (+%d  -%d)", comparison.right.label.c_str(), relPath.c_str(),
-                                             m_addedLines, m_deletedLines));
+    m_leftHeader->SetLabel(comparison.left.label + wxString::FromUTF8("  —  ") + oldRelPath);
+    m_rightHeader->SetLabel(wxString::Format(wxString::FromUTF8("%s  —  %s   (+%d  -%d)"),
+                                             comparison.right.label.c_str(), relPath.c_str(), m_addedLines,
+                                             m_deletedLines));
 
     if (diff.usedFallbackDiff) {
         ShowNotice(_("Diff is very large; simplified block alignment is shown."));
