@@ -1,8 +1,11 @@
+#include <wx/dcmemory.h>
 #include <wx/wx.h>
 
 #include <iostream>
+#include <vector>
 
 #include "TextEditorPanel.h"
+#include "TextPrintout.h"
 
 namespace {
 bool Check(bool condition, const char* description) {
@@ -77,6 +80,80 @@ bool CheckEditing(TextEditorPanel& editor) {
         Check(!editor.HasUnsavedChanges() && !editor.CanUndo(), "new contents reset dirty state and undo") && passed;
     return passed;
 }
+
+bool CheckPrinting() {
+    bool passed = Check(rottools::text_printout::ExpandTabs("a\tb") == "a   b", "tab expands to next stop");
+    passed = Check(rottools::text_printout::ExpandTabs("abcd\tx") == "abcd    x",
+                   "tab on boundary expands to full tab width") &&
+             passed;
+
+    const auto splitEmpty = rottools::text_printout::SplitLines("");
+    passed = Check(splitEmpty.empty(), "empty text produces no logical lines") && passed;
+
+    const auto splitMixed = rottools::text_printout::SplitLines("one\r\ntwo\rthree\n");
+    passed =
+        Check(splitMixed.size() == 3 && splitMixed[0] == "one" && splitMixed[1] == "two" && splitMixed[2] == "three",
+              "mixed newlines split without phantom trailing line") &&
+        passed;
+
+    const auto splitBlank = rottools::text_printout::SplitLines("a\n\nb");
+    passed = Check(splitBlank.size() == 3 && splitBlank[1].IsEmpty(), "blank lines are preserved") && passed;
+
+    wxBitmap bitmap(600, 800);
+    wxMemoryDC dc(bitmap);
+    const wxFont font(wxFontInfo(12).Family(wxFONTFAMILY_TELETYPE));
+    dc.SetFont(font);
+
+    const int fiveCharsWidth = dc.GetTextExtent("MMMMM").GetWidth();
+    const auto wordWrapped = rottools::text_printout::WrapLineToWidth("one two three", fiveCharsWidth, dc);
+    passed = Check(wordWrapped.size() >= 3 && wordWrapped[0] == "one", "word wrap breaks at spaces") && passed;
+
+    const auto tokenWrapped = rottools::text_printout::WrapLineToWidth("    abcdefghijkl", fiveCharsWidth, dc);
+    passed = Check(tokenWrapped.size() >= 2 && !tokenWrapped[0].Strip(wxString::leading).IsEmpty(),
+                   "indented long token does not produce a blank leading line") &&
+             passed;
+
+    wxPageSetupDialogData pageSetupData;
+    pageSetupData.SetMarginTopLeft(wxPoint(10, 10));
+    pageSetupData.SetMarginBottomRight(wxPoint(10, 10));
+
+    auto configurePrintout = [&dc](TextPrintout& printout) {
+        printout.SetDC(&dc);
+        printout.SetPageSizePixels(600, 800);
+        printout.SetPageSizeMM(210, 297);
+        printout.SetPaperRectPixels(wxRect(0, 0, 600, 800));
+        printout.SetPPIScreen(72, 72);
+        printout.SetPPIPrinter(72, 72);
+    };
+
+    TextPrintout emptyPrintout("Empty", "", font, pageSetupData);
+    configurePrintout(emptyPrintout);
+    emptyPrintout.OnPreparePrinting();
+    int minPage = 0;
+    int maxPage = 0;
+    int fromPage = 0;
+    int toPage = 0;
+    emptyPrintout.GetPageInfo(&minPage, &maxPage, &fromPage, &toPage);
+    passed = Check(minPage == 1 && maxPage == 1 && emptyPrintout.HasPage(1) && !emptyPrintout.HasPage(2) &&
+                       emptyPrintout.OnPrintPage(1),
+                   "empty document produces one printable page") &&
+             passed;
+
+    wxString longDocument;
+    for (int i = 0; i < 120; ++i) {
+        longDocument << wxString::Format("Line %03d: plain text printout check\n", i + 1);
+    }
+    TextPrintout multiPagePrintout("Long", longDocument, font, pageSetupData);
+    configurePrintout(multiPagePrintout);
+    multiPagePrintout.OnPreparePrinting();
+    multiPagePrintout.GetPageInfo(&minPage, &maxPage, &fromPage, &toPage);
+    passed = Check(minPage == 1 && maxPage > 1 && multiPagePrintout.OnPrintPage(1) &&
+                       multiPagePrintout.OnPrintPage(maxPage) && !multiPagePrintout.HasPage(maxPage + 1),
+                   "long document paginates across multiple pages") &&
+             passed;
+
+    return passed;
+}
 }  // namespace
 
 class TextEditorPanelApp final : public wxApp {
@@ -127,7 +204,7 @@ int TextEditorPanelApp::OnRun() {
 }
 
 void TextEditorPanelApp::HandleRunSelfTests() {
-    const bool passed = CheckEditing(*m_editor);
+    const bool passed = CheckEditing(*m_editor) && CheckPrinting();
     m_testExitCode = passed && !m_assertionFailed ? 0 : 1;
     std::cout << (m_testExitCode == 0 ? "Text editor checks passed\n" : "Text editor checks failed\n");
 }

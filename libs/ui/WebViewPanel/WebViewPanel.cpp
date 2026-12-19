@@ -55,6 +55,16 @@ bool WebViewPanel::CanCopy() const {
     return m_webView != nullptr && m_webView->CanCopy();
 }
 
+void WebViewPanel::Print() {
+    if (CanPrint()) {
+        m_webView->Print();
+    }
+}
+
+bool WebViewPanel::CanPrint() const {
+    return m_webView != nullptr;
+}
+
 wxString WebViewPanel::GetSelectedText() const {
     return m_webView != nullptr ? m_webView->GetSelectedText() : wxString{};
 }

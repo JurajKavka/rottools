@@ -22,11 +22,11 @@ MainFrameWx::MainFrameWx( wxWindow* parent, wxWindowID id, const wxString& title
 	m_fileMenu->Append( m_newFileMenuItem );
 
 	wxMenuItem* OpenFileMenuItem;
-	OpenFileMenuItem = new wxMenuItem( m_fileMenu, wxID_OPEN, wxString( _("&Open...") ) + wxT('\t') + wxT("CTRL+O") , wxEmptyString, wxITEM_NORMAL );
+	OpenFileMenuItem = new wxMenuItem( m_fileMenu, wxID_OPEN, wxString( _("&Open...") ) + wxT('\t') + wxT("CTRL+O"), wxEmptyString, wxITEM_NORMAL );
 	m_fileMenu->Append( OpenFileMenuItem );
 
 	wxMenuItem* m_newWindowMenuItem;
-	m_newWindowMenuItem = new wxMenuItem( m_fileMenu, wxID_NEW_WINDOW_MENU_ITEM, wxString( _("New Window") ) + wxT('\t') + wxT("CTRL+SHIFT+N") , wxEmptyString, wxITEM_NORMAL );
+	m_newWindowMenuItem = new wxMenuItem( m_fileMenu, wxID_NEW_WINDOW_MENU_ITEM, wxString( _("New Window") ) + wxT('\t') + wxT("CTRL+SHIFT+N"), wxEmptyString, wxITEM_NORMAL );
 	m_fileMenu->Append( m_newWindowMenuItem );
 
 	m_fileMenu->AppendSeparator();
@@ -38,6 +38,12 @@ MainFrameWx::MainFrameWx( wxWindow* parent, wxWindowID id, const wxString& title
 	wxMenuItem* m_saveAsMenuItem;
 	m_saveAsMenuItem = new wxMenuItem( m_fileMenu, wxID_SAVEAS, wxString( _("Save As...") ) + wxT('\t') + wxT("CTRL+SHIFT+S"), wxEmptyString, wxITEM_NORMAL );
 	m_fileMenu->Append( m_saveAsMenuItem );
+
+	m_fileMenu->AppendSeparator();
+
+	wxMenuItem* m_printMenuItem;
+	m_printMenuItem = new wxMenuItem( m_fileMenu, wxID_PRINT, wxString( _("Print") ) + wxT('\t') + wxT("CTRL+P"), wxEmptyString, wxITEM_NORMAL );
+	m_fileMenu->Append( m_printMenuItem );
 
 	m_fileMenu->AppendSeparator();
 
@@ -77,11 +83,11 @@ MainFrameWx::MainFrameWx( wxWindow* parent, wxWindowID id, const wxString& title
 	m_editMenu->AppendSeparator();
 
 	wxMenuItem* m_findMenuItem;
-	m_findMenuItem = new wxMenuItem( m_editMenu, wxID_FIND, wxString( _("Find...") ), wxEmptyString, wxITEM_NORMAL );
+	m_findMenuItem = new wxMenuItem( m_editMenu, wxID_FIND, wxString( _("Find...") ) , wxEmptyString, wxITEM_NORMAL );
 	m_editMenu->Append( m_findMenuItem );
 
 	wxMenuItem* m_replaceMenuItem;
-	m_replaceMenuItem = new wxMenuItem( m_editMenu, wxID_REPLACE, wxString( _("Replace...") ), wxEmptyString, wxITEM_NORMAL );
+	m_replaceMenuItem = new wxMenuItem( m_editMenu, wxID_REPLACE, wxString( _("Replace...") ) , wxEmptyString, wxITEM_NORMAL );
 	m_editMenu->Append( m_replaceMenuItem );
 
 	MenuBar->Append( m_editMenu, _("Edit") );
@@ -106,7 +112,7 @@ MainFrameWx::MainFrameWx( wxWindow* parent, wxWindowID id, const wxString& title
 
 	m_helpMenu = new wxMenu();
 	wxMenuItem* m_aboutMenuItem;
-	m_aboutMenuItem = new wxMenuItem( m_helpMenu, wxID_ABOUT, wxString( _("About ROT Pad") ), wxEmptyString, wxITEM_NORMAL );
+	m_aboutMenuItem = new wxMenuItem( m_helpMenu, wxID_ABOUT, wxString( _("About ROT Pad") ) , wxEmptyString, wxITEM_NORMAL );
 	m_helpMenu->Append( m_aboutMenuItem );
 
 	MenuBar->Append( m_helpMenu, _("Help") );

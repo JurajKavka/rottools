@@ -1,5 +1,5 @@
 # rottools::ui_texteditor — reusable native plain-text editor panel.
-add_library(rottools_ui_texteditor STATIC TextEditorPanel.cpp TextEditorPanelWx.cpp)
+add_library(rottools_ui_texteditor STATIC TextEditorPanel.cpp TextEditorPanelWx.cpp TextPrintout.cpp)
 add_library(rottools::ui_texteditor ALIAS rottools_ui_texteditor)
 
 target_include_directories(rottools_ui_texteditor PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

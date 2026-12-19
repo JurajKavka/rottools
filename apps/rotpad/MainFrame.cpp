@@ -53,6 +53,7 @@ MainFrame::MainFrame(wxWindow* parent, const wxFileName& initialDirectory) : Mai
     Bind(wxEVT_MENU, &MainFrame::HandleOpenFileMenuItemClick, this, wxID_OPEN);
     Bind(wxEVT_MENU, &MainFrame::HandleSaveMenuItemClick, this, wxID_SAVE);
     Bind(wxEVT_MENU, &MainFrame::HandleSaveAsMenuItemClick, this, wxID_SAVEAS);
+    Bind(wxEVT_MENU, &MainFrame::HandlePrintMenuItemClick, this, wxID_PRINT);
     Bind(wxEVT_MENU, &MainFrame::HandleUndoMenuItemClick, this, wxID_UNDO);
     Bind(wxEVT_MENU, &MainFrame::HandleRedoMenuItemClick, this, wxID_REDO);
     Bind(wxEVT_MENU, &MainFrame::HandleCopyMenuItemClick, this, wxID_COPY);
@@ -88,6 +89,7 @@ MainFrame::MainFrame(wxWindow* parent, const wxFileName& initialDirectory) : Mai
 
     // Let the active wxWidgets port supply its standard labels and accelerators.
     const long stockLabelFlags = wxSTOCK_WITH_MNEMONIC | wxSTOCK_WITH_ACCELERATOR;
+    m_fileMenu->FindItem(wxID_PRINT)->SetItemLabel(wxGetStockLabel(wxID_PRINT, stockLabelFlags));
     m_editMenu->FindItem(wxID_UNDO)->SetItemLabel(wxGetStockLabel(wxID_UNDO, stockLabelFlags));
     m_editMenu->FindItem(wxID_REDO)->SetItemLabel(wxGetStockLabel(wxID_REDO, stockLabelFlags));
     m_editMenu->FindItem(wxID_COPY)->SetItemLabel(wxGetStockLabel(wxID_COPY, stockLabelFlags));
@@ -211,6 +213,18 @@ void MainFrame::HandleSaveMenuItemClick(wxCommandEvent& event) {
 
 void MainFrame::HandleSaveAsMenuItemClick(wxCommandEvent& event) {
     (void)SaveDocumentAs();
+}
+
+void MainFrame::HandlePrintMenuItemClick(wxCommandEvent& event) {
+    (void)event;
+    const bool editorHadFocus = ContainsFocus(m_textEditorPanel);
+    const wxString documentTitle = m_currentFile.IsOk() ? m_currentFile.GetFullName() : wxString(_("Untitled"));
+    if (m_textEditorPanel->Print(this, documentTitle) == TextEditorPanel::PrintResult::Error) {
+        wxMessageBox(_("Could not print the document."), _("Print"), wxOK | wxICON_ERROR, this);
+    }
+    if (editorHadFocus) {
+        m_textEditorPanel->FocusEditor();
+    }
 }
 
 bool MainFrame::SaveDocument() {

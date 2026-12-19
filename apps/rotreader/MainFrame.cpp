@@ -41,6 +41,54 @@ constexpr auto kApplicationTitle = "ROT Reader";
 constexpr std::size_t kMaximumSearchSeedLength = 150;
 constexpr std::size_t kMaximumReferenceBytes = 50 * 1024 * 1024;
 constexpr int kFindDialogMarginDip = 12;
+constexpr auto kPrintPreviewCss = R"CSS(
+@media print {
+    :root {
+        color-scheme: light;
+        --rd-canvas: #fff;
+        --rd-surface: #f5f5f5;
+        --rd-surface-strong: #ebebeb;
+        --rd-border: #d4d4d4;
+        --rd-ink: #000;
+        --rd-ink-muted: #4a4a4a;
+        --rd-ink-faint: #737373;
+        --rd-accent: #0078d4;
+        --rd-accent-hover: #000;
+        --rd-mark-bg: #fbeaa8;
+        --rd-mark-ink: #000;
+        --rd-check-mark: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path fill='none' stroke='%23ffffff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round' d='M3.5 8.4l3 3 6-6.8'/></svg>");
+    }
+    body {
+        max-width: none;
+        padding: 0;
+        background: #fff;
+    }
+    pre + button[data-rd-copy-code] {
+        display: none !important;
+    }
+    pre {
+        overflow-x: visible;
+    }
+    pre > code {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+    }
+    table {
+        display: table;
+        width: auto;
+        max-width: 100%;
+        overflow-x: visible;
+    }
+    h1, h2, h3, h4, h5 {
+        break-after: avoid;
+        page-break-after: avoid;
+    }
+    tr, img, figure {
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+}
+)CSS";
 }  // namespace
 
 MainFrame::MainFrame(wxWindow* parent, const wxFileName& initialDirectory) : MainFrameWx(parent) {
@@ -69,6 +117,8 @@ MainFrame::MainFrame(wxWindow* parent, const wxFileName& initialDirectory) : Mai
     Bind(wxEVT_MENU, &MainFrame::HandleOpenFileMenuItemClick, this, wxID_OPEN);
     Bind(wxEVT_MENU, &MainFrame::HandleSaveMenuItemClick, this, wxID_SAVE);
     Bind(wxEVT_MENU, &MainFrame::HandleSaveAsMenuItemClick, this, wxID_SAVEAS);
+    Bind(wxEVT_MENU, &MainFrame::HandlePrintMenuItemClick, this, wxID_PRINT);
+    Bind(wxEVT_UPDATE_UI, &MainFrame::HandleUpdatePrintMenuItem, this, wxID_PRINT);
     Bind(wxEVT_MENU, &MainFrame::HandleUndoMenuItemClick, this, wxID_UNDO);
     Bind(wxEVT_MENU, &MainFrame::HandleRedoMenuItemClick, this, wxID_REDO);
     Bind(wxEVT_MENU, &MainFrame::HandleCopyMenuItemClick, this, wxID_COPY);
@@ -117,17 +167,14 @@ MainFrame::MainFrame(wxWindow* parent, const wxFileName& initialDirectory) : Mai
 
     // Let the active wxWidgets port supply its standard labels and accelerators.
     const long stockLabelFlags = wxSTOCK_WITH_MNEMONIC | wxSTOCK_WITH_ACCELERATOR;
+    m_fileMenu->FindItem(wxID_PRINT)->SetItemLabel(wxGetStockLabel(wxID_PRINT, stockLabelFlags));
     m_editMenu->FindItem(wxID_UNDO)->SetItemLabel(wxGetStockLabel(wxID_UNDO, stockLabelFlags));
     m_editMenu->FindItem(wxID_REDO)->SetItemLabel(wxGetStockLabel(wxID_REDO, stockLabelFlags));
     m_editMenu->FindItem(wxID_COPY)->SetItemLabel(wxGetStockLabel(wxID_COPY, stockLabelFlags));
     m_editMenu->FindItem(wxID_CUT)->SetItemLabel(wxGetStockLabel(wxID_CUT, stockLabelFlags));
     m_editMenu->FindItem(wxID_PASTE)->SetItemLabel(wxGetStockLabel(wxID_PASTE, stockLabelFlags));
-    if (wxMenuItem* findItem = m_editMenu->FindItem(wxID_FIND)) {
-        findItem->SetItemLabel(wxGetStockLabel(wxID_FIND, stockLabelFlags));
-    }
-    if (wxMenuItem* replaceItem = m_editMenu->FindItem(wxID_REPLACE)) {
-        replaceItem->SetItemLabel(wxGetStockLabel(wxID_REPLACE, stockLabelFlags));
-    }
+    m_editMenu->FindItem(wxID_FIND)->SetItemLabel(wxGetStockLabel(wxID_FIND, stockLabelFlags));
+    m_editMenu->FindItem(wxID_REPLACE)->SetItemLabel(wxGetStockLabel(wxID_REPLACE, stockLabelFlags));
 
     PopulateThemeMenu();
 
@@ -271,6 +318,17 @@ void MainFrame::HandleSaveMenuItemClick(wxCommandEvent& event) {
 
 void MainFrame::HandleSaveAsMenuItemClick(wxCommandEvent& event) {
     (void)m_markdownEditorPanel->SaveAs();
+}
+
+void MainFrame::HandlePrintMenuItemClick(wxCommandEvent& event) {
+    (void)event;
+    if (m_markdownPreviewPanel != nullptr && m_markdownPreviewPanel->CanPrint()) {
+        m_markdownPreviewPanel->Print();
+    }
+}
+
+void MainFrame::HandleUpdatePrintMenuItem(wxUpdateUIEvent& event) {
+    event.Enable(m_markdownPreviewPanel != nullptr && m_markdownPreviewPanel->CanPrint());
 }
 
 void MainFrame::HandleUndoMenuItemClick(wxCommandEvent& event) {
@@ -780,7 +838,7 @@ void MainFrame::HandleThemeMenuItemClick(wxCommandEvent& event) {
 }
 
 MarkdownPreviewOptions MainFrame::GetPreviewOptions(ScrollBehavior scrollBehavior) const {
-    return {.injectStyle = cssThemes[m_themeId].css,
+    return {.injectStyle = wxString::FromUTF8(cssThemes[m_themeId].css) + wxString::FromUTF8(kPrintPreviewCss),
             .injectScript = cssThemes[m_themeId].script,
             .scrollBehavior = scrollBehavior};
 }

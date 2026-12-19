@@ -1,5 +1,37 @@
 #include "MarkdownPreviewPanel.h"
 
+#include <wx/intl.h>
+
+namespace {
+wxString EscapeHtmlText(const wxString& text) {
+    wxString escaped;
+    escaped.reserve(text.length());
+    for (wxUniChar ch : text) {
+        switch (ch.GetValue()) {
+            case '&':
+                escaped << "&amp;";
+                break;
+            case '<':
+                escaped << "&lt;";
+                break;
+            case '>':
+                escaped << "&gt;";
+                break;
+            case '"':
+                escaped << "&quot;";
+                break;
+            case '\'':
+                escaped << "&#39;";
+                break;
+            default:
+                escaped << ch;
+                break;
+        }
+    }
+    return escaped;
+}
+}  // namespace
+
 MarkdownPreviewPanel::MarkdownPreviewPanel(wxWindow* parent, OnMarkdownReadyCallback onMarkdownReadyCallback,
                                            OnMarkdownErrorCallback onMarkdownErrorCallback)
     : WebViewPanel(parent),
@@ -44,8 +76,20 @@ void MarkdownPreviewPanel::Render(MarkdownPreviewOptions options) {
     Paint();
 }
 
+void MarkdownPreviewPanel::Print() {
+    if (CanPrint()) {
+        WebViewPanel::Print();
+    }
+}
+
+bool MarkdownPreviewPanel::CanPrint() const {
+    return m_hasCurrentParse && !m_parsePending && WebViewPanel::CanPrint();
+}
+
 wxString MarkdownPreviewPanel::GetHtmlPage(const wxString& parsedMarkdownToHtml,
                                            const MarkdownPreviewOptions& options) const {
+    const wxString documentTitle = m_fileName.IsOk() ? m_fileName.GetFullName() : wxString(_("Untitled"));
+    const wxString titleTag = wxString::FromUTF8(std::format("<title>{}</title>", EscapeHtmlText(documentTitle)));
     wxString styleTag = options.injectStyle.IsEmpty()
                             ? wxString()
                             : wxString::FromUTF8(std::format("<style>{}</style>", options.injectStyle));
@@ -58,6 +102,8 @@ wxString MarkdownPreviewPanel::GetHtmlPage(const wxString& parsedMarkdownToHtml,
 <!DOCTYPE html>
   <html>
   <head>
+    <meta charset="utf-8">
+    {}
     {}
     {}
   </head>
@@ -65,7 +111,7 @@ wxString MarkdownPreviewPanel::GetHtmlPage(const wxString& parsedMarkdownToHtml,
     {}
   </body>
 </html>)",
-                                                        styleTag, scriptTag, parsedMarkdownToHtml));
+                                                        titleTag, styleTag, scriptTag, parsedMarkdownToHtml));
     return finalHtml;
 }
 
