@@ -47,20 +47,12 @@ constexpr int kFindDialogMarginDip = 12;
 PrintLayoutValues ToDialogLayout(const rottools::PrintLayoutSettings& settings) {
     return {
         .fontSizePt = settings.fontSizePt,
-        .topMarginMm = settings.topMarginMm,
-        .bottomMarginMm = settings.bottomMarginMm,
-        .leftMarginMm = settings.leftMarginMm,
-        .rightMarginMm = settings.rightMarginMm,
     };
 }
 
 rottools::PrintLayoutSettings ToConfigLayout(const PrintLayoutValues& layout) {
     return {
         .fontSizePt = layout.fontSizePt,
-        .topMarginMm = layout.topMarginMm,
-        .bottomMarginMm = layout.bottomMarginMm,
-        .leftMarginMm = layout.leftMarginMm,
-        .rightMarginMm = layout.rightMarginMm,
     };
 }
 
@@ -119,13 +111,10 @@ wxString BuildPrintPreviewCss(const PrintLayoutValues& layout) {
     const char* lineHeight = layout.fontSizePt <= 8
                                  ? "1.45"
                                  : (layout.fontSizePt == 9 ? "1.5" : (layout.fontSizePt == 10 ? "1.55" : "1.65"));
-    const int contentWidthMm = std::clamp(210 - layout.leftMarginMm - layout.rightMarginMm, 70, 195);
-    const int leftPaddingMm = std::clamp(layout.leftMarginMm / 4, 0, 10);
-    const int rightPaddingMm = std::clamp(layout.rightMarginMm / 4, 0, 10);
     const std::string dynamicLayoutCss = std::format(
         R"CSS(
 @page {{
-    margin: {}mm {}mm {}mm {}mm;
+    margin: 20mm 24mm;
 }}
 @media print {{
     :root {{
@@ -152,15 +141,14 @@ wxString BuildPrintPreviewCss(const PrintLayoutValues& layout) {
         font-size: {}pt;
     }}
     body {{
-        max-width: calc({}mm + {}mm);
-        padding: 0 {}mm 0 {}mm;
+        max-width: calc(162mm + 12mm);
+        padding: 0 6mm;
         margin: 0 auto;
         background: #fff;
     }}
 }}
 )CSS",
-        layout.topMarginMm, layout.rightMarginMm, layout.bottomMarginMm, layout.leftMarginMm, lineHeight,
-        layout.fontSizePt, contentWidthMm, leftPaddingMm + rightPaddingMm, rightPaddingMm, leftPaddingMm);
+        lineHeight, layout.fontSizePt);
 
     return wxString::FromUTF8(kPrintPreviewBaseCss) + wxString::FromUTF8(dynamicLayoutCss);
 }

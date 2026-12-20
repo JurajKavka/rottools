@@ -18,27 +18,26 @@ bool RunSelfTests() {
     bool passed = Check(defaultDialog.GetLayout() == defaults, "default layout preserves initial values");
     passed = Check(!defaultDialog.IsCustomPresetSelected(), "default layout matches Standard preset") && passed;
 
-    const PrintLayoutValues tiny{
-        .fontSizePt = 7, .topMarginMm = 12, .bottomMarginMm = 12, .leftMarginMm = 14, .rightMarginMm = 14};
+    const PrintLayoutValues tiny{.fontSizePt = 7};
     defaultDialog.SetLayout(tiny);
     passed = Check(defaultDialog.GetLayout() == tiny && !defaultDialog.IsCustomPresetSelected(),
                    "Extra Compact preset values select matching preset") &&
              passed;
 
-    const PrintLayoutValues custom{
-        .fontSizePt = 6, .topMarginMm = 15, .bottomMarginMm = 18, .leftMarginMm = 22, .rightMarginMm = 16};
+    const PrintLayoutValues custom{.fontSizePt = 6};
     defaultDialog.SetLayout(custom);
     passed = Check(defaultDialog.GetLayout() == custom && defaultDialog.IsCustomPresetSelected(),
-                   "custom font size and asymmetric margins select Custom preset") &&
+                   "custom font size selects Custom preset") &&
              passed;
 
-    defaultDialog.SetLayout(
-        {.fontSizePt = 3, .topMarginMm = -5, .bottomMarginMm = 90, .leftMarginMm = 10, .rightMarginMm = 10});
-    const PrintLayoutValues clamped = defaultDialog.GetLayout();
-    passed = Check(clamped.fontSizePt == PrintLayoutDialog::kMinFontSizePt &&
-                       clamped.topMarginMm == PrintLayoutDialog::kMinMarginMm &&
-                       clamped.bottomMarginMm == PrintLayoutDialog::kMaxMarginMm,
-                   "out-of-range values are clamped to supported bounds") &&
+    defaultDialog.SetLayout({.fontSizePt = 3});
+    passed = Check(defaultDialog.GetLayout().fontSizePt == PrintLayoutDialog::kMinFontSizePt,
+                   "lower out-of-range font size is clamped to supported bounds") &&
+             passed;
+
+    defaultDialog.SetLayout({.fontSizePt = 20});
+    passed = Check(defaultDialog.GetLayout().fontSizePt == PrintLayoutDialog::kMaxFontSizePt,
+                   "upper out-of-range font size is clamped to supported bounds") &&
              passed;
 
     defaultDialog.ResetToDefaults();
@@ -83,8 +82,7 @@ bool PrintLayoutDialogApp::OnInit() {
         PrintLayoutDialog dialog(frame, savedSettings, PrintLayoutDialog::Mode::PrintOnce);
         if (dialog.ShowModal() == wxID_OK) {
             const PrintLayoutValues chosen = dialog.GetLayout();
-            std::cout << "Print once: " << chosen.fontSizePt << "pt, margins " << chosen.topMarginMm << "/"
-                      << chosen.rightMarginMm << "/" << chosen.bottomMarginMm << "/" << chosen.leftMarginMm << " mm\n";
+            std::cout << "Print once: " << chosen.fontSizePt << "pt\n";
         }
     });
     settingsButton->Bind(wxEVT_BUTTON, [frame, &savedSettings](wxCommandEvent&) {

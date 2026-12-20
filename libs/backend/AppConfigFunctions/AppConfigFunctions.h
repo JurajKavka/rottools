@@ -20,10 +20,6 @@ struct Bookmark {
 
 struct PrintLayoutSettings {
     int fontSizePt = 10;
-    int topMarginMm = 20;
-    int bottomMarginMm = 20;
-    int leftMarginMm = 24;
-    int rightMarginMm = 24;
 
     bool operator==(const PrintLayoutSettings&) const = default;
 };

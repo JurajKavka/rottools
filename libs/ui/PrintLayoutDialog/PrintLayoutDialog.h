@@ -5,20 +5,16 @@
 class wxSpinEvent;
 
 /**
- * @brief Configurable typography and margin values for printing.
+ * @brief Configurable typography values for printing.
  */
 struct PrintLayoutValues {
     int fontSizePt = 10;
-    int topMarginMm = 20;
-    int bottomMarginMm = 20;
-    int leftMarginMm = 24;
-    int rightMarginMm = 24;
 
     bool operator==(const PrintLayoutValues&) const = default;
 };
 
 /**
- * @brief Modal dialog allowing preset or custom selection of print font size and page margins.
+ * @brief Modal dialog allowing preset or custom selection of print font size.
  */
 class PrintLayoutDialog final : public PrintLayoutDialogWx {
    public:
@@ -29,8 +25,6 @@ class PrintLayoutDialog final : public PrintLayoutDialogWx {
 
     static constexpr int kMinFontSizePt = 6;
     static constexpr int kMaxFontSizePt = 14;
-    static constexpr int kMinMarginMm = 0;
-    static constexpr int kMaxMarginMm = 60;
 
     PrintLayoutDialog(wxWindow* parent, const PrintLayoutValues& initialLayout, Mode mode = Mode::PrintOnce);
 

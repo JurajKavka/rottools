@@ -19,7 +19,6 @@
 #include <wx/choice.h>
 #include <wx/spinctrl.h>
 #include <wx/sizer.h>
-#include <wx/statbox.h>
 #include <wx/button.h>
 #include <wx/bitmap.h>
 #include <wx/image.h>
@@ -41,14 +40,6 @@ class PrintLayoutDialogWx : public wxDialog
 		wxChoice* m_presetChoice;
 		wxStaticText* m_staticText21;
 		wxSpinCtrl* m_spinCtrl2;
-		wxStaticText* m_staticText5;
-		wxSpinCtrl* m_topMarginSpin;
-		wxStaticText* m_staticText51;
-		wxSpinCtrl* m_bottomMarginSpin;
-		wxStaticText* m_staticText511;
-		wxSpinCtrl* m_leftMarginSpin;
-		wxStaticText* m_staticText12;
-		wxSpinCtrl* m_rightMarginSpin;
 		wxButton* m_resetButton;
 		wxStdDialogButtonSizer* m_stdDialogSizer;
 		wxButton* m_stdDialogSizerOK;
@@ -56,7 +47,7 @@ class PrintLayoutDialogWx : public wxDialog
 
 	public:
 
-		PrintLayoutDialogWx( wxWindow* parent, wxWindowID id = wxID_ANY, const wxString& title = _("Print Layout"), const wxPoint& pos = wxDefaultPosition, const wxSize& size = wxSize( 377,323 ), long style = wxDEFAULT_DIALOG_STYLE );
+		PrintLayoutDialogWx( wxWindow* parent, wxWindowID id = wxID_ANY, const wxString& title = _("Print Layout"), const wxPoint& pos = wxDefaultPosition, const wxSize& size = wxSize( 377,215 ), long style = wxDEFAULT_DIALOG_STYLE );
 
 		~PrintLayoutDialogWx();
 

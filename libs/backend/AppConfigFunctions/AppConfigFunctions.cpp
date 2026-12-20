@@ -8,18 +8,12 @@
 namespace {
 constexpr auto kEditorFontSetting = "/editor/font";
 constexpr auto kPrintFontSizePtSetting = "/print/fontSizePt";
-constexpr auto kPrintTopMarginMmSetting = "/print/topMarginMm";
-constexpr auto kPrintBottomMarginMmSetting = "/print/bottomMarginMm";
-constexpr auto kPrintLeftMarginMmSetting = "/print/leftMarginMm";
-constexpr auto kPrintRightMarginMmSetting = "/print/rightMarginMm";
 constexpr auto kFileBrowserKeyboardLayoutSetting = "/fileBrowser/keyboardLayout";
 constexpr auto kFileBrowserDefaultDirectorySetting = "/fileBrowser/defaultDirectory";
 constexpr auto kBookmarksGroup = "/bookmarks";
 
 constexpr int kMinPrintFontSizePt = 6;
 constexpr int kMaxPrintFontSizePt = 14;
-constexpr int kMinPrintMarginMm = 0;
-constexpr int kMaxPrintMarginMm = 60;
 
 class ScopedConfigPath final {
    public:
@@ -72,36 +66,19 @@ PrintLayoutSettings LoadPrintLayoutSettings() {
     wxConfigBase* config = wxConfigBase::Get();
     PrintLayoutSettings settings;
 
-    const auto readClamped = [config](const char* key, int defaultValue, int minValue, int maxValue) {
-        long stored = 0;
-        if (!config->Read(key, &stored)) {
-            return defaultValue;
-        }
-        return std::clamp(static_cast<int>(stored), minValue, maxValue);
-    };
-
-    settings.fontSizePt =
-        readClamped(kPrintFontSizePtSetting, settings.fontSizePt, kMinPrintFontSizePt, kMaxPrintFontSizePt);
-    settings.topMarginMm =
-        readClamped(kPrintTopMarginMmSetting, settings.topMarginMm, kMinPrintMarginMm, kMaxPrintMarginMm);
-    settings.bottomMarginMm =
-        readClamped(kPrintBottomMarginMmSetting, settings.bottomMarginMm, kMinPrintMarginMm, kMaxPrintMarginMm);
-    settings.leftMarginMm =
-        readClamped(kPrintLeftMarginMmSetting, settings.leftMarginMm, kMinPrintMarginMm, kMaxPrintMarginMm);
-    settings.rightMarginMm =
-        readClamped(kPrintRightMarginMmSetting, settings.rightMarginMm, kMinPrintMarginMm, kMaxPrintMarginMm);
+    long storedFontSize = 0;
+    if (config->Read(kPrintFontSizePtSetting, &storedFontSize)) {
+        settings.fontSizePt = std::clamp(static_cast<int>(storedFontSize), kMinPrintFontSizePt, kMaxPrintFontSizePt);
+    }
     return settings;
 }
 
 void SavePrintLayoutSettings(const PrintLayoutSettings& settings) {
     wxConfigBase* config = wxConfigBase::Get();
-    config->Write(kPrintFontSizePtSetting, std::clamp(settings.fontSizePt, kMinPrintFontSizePt, kMaxPrintFontSizePt));
-    config->Write(kPrintTopMarginMmSetting, std::clamp(settings.topMarginMm, kMinPrintMarginMm, kMaxPrintMarginMm));
-    config->Write(kPrintBottomMarginMmSetting,
-                  std::clamp(settings.bottomMarginMm, kMinPrintMarginMm, kMaxPrintMarginMm));
-    config->Write(kPrintLeftMarginMmSetting, std::clamp(settings.leftMarginMm, kMinPrintMarginMm, kMaxPrintMarginMm));
-    config->Write(kPrintRightMarginMmSetting, std::clamp(settings.rightMarginMm, kMinPrintMarginMm, kMaxPrintMarginMm));
-    config->Flush();
+    if (config->Write(kPrintFontSizePtSetting,
+                      std::clamp(settings.fontSizePt, kMinPrintFontSizePt, kMaxPrintFontSizePt))) {
+        config->Flush();
+    }
 }
 
 bool LoadMacOsStyleFileBrowserKeys() {

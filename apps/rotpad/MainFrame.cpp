@@ -35,30 +35,18 @@ constexpr auto kApplicationTitle = "ROT Pad";
 PrintLayoutValues ToDialogLayout(const rottools::PrintLayoutSettings& settings) {
     return {
         .fontSizePt = settings.fontSizePt,
-        .topMarginMm = settings.topMarginMm,
-        .bottomMarginMm = settings.bottomMarginMm,
-        .leftMarginMm = settings.leftMarginMm,
-        .rightMarginMm = settings.rightMarginMm,
     };
 }
 
 rottools::PrintLayoutSettings ToConfigLayout(const PrintLayoutValues& layout) {
     return {
         .fontSizePt = layout.fontSizePt,
-        .topMarginMm = layout.topMarginMm,
-        .bottomMarginMm = layout.bottomMarginMm,
-        .leftMarginMm = layout.leftMarginMm,
-        .rightMarginMm = layout.rightMarginMm,
     };
 }
 
 TextPrintLayout ToTextPrintLayout(const PrintLayoutValues& layout) {
     const int lineSpacingPercent = layout.fontSizePt <= 8 ? 20 : (layout.fontSizePt >= 11 ? 30 : 25);
     return {
-        .topMarginMm = layout.topMarginMm,
-        .bottomMarginMm = layout.bottomMarginMm,
-        .leftMarginMm = layout.leftMarginMm,
-        .rightMarginMm = layout.rightMarginMm,
         .fontSizePt = layout.fontSizePt,
         .lineSpacingPercent = lineSpacingPercent,
     };
