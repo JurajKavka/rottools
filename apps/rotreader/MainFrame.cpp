@@ -15,7 +15,6 @@
 #include <wx/utils.h>
 
 #include <algorithm>
-#include <array>
 #include <cstddef>
 #include <functional>
 #include <utility>
@@ -30,6 +29,8 @@
 #include "FileDropTarget.h"
 #include "HelperFunctions.h"
 #include "HtmlSourcePanel.h"
+#include "PrintLayoutDialog.h"
+#include "PrintPreviewCss.h"
 #include "SyntaxHighlighter.h"
 #include "TextFilePreviewDialog.h"
 #include "version.h"
@@ -41,6 +42,18 @@ constexpr auto kApplicationTitle = "ROT Reader";
 constexpr std::size_t kMaximumSearchSeedLength = 150;
 constexpr std::size_t kMaximumReferenceBytes = 50 * 1024 * 1024;
 constexpr int kFindDialogMarginDip = 12;
+
+PrintLayoutValues ToDialogLayout(const rottools::PrintLayoutSettings& settings) {
+    return {
+        .fontSizePt = settings.fontSizePt,
+    };
+}
+
+rottools::PrintLayoutSettings ToConfigLayout(const PrintLayoutValues& layout) {
+    return {
+        .fontSizePt = layout.fontSizePt,
+    };
+}
 }  // namespace
 
 MainFrame::MainFrame(wxWindow* parent, const wxFileName& initialDirectory) : MainFrameWx(parent) {
@@ -69,6 +82,8 @@ MainFrame::MainFrame(wxWindow* parent, const wxFileName& initialDirectory) : Mai
     Bind(wxEVT_MENU, &MainFrame::HandleOpenFileMenuItemClick, this, wxID_OPEN);
     Bind(wxEVT_MENU, &MainFrame::HandleSaveMenuItemClick, this, wxID_SAVE);
     Bind(wxEVT_MENU, &MainFrame::HandleSaveAsMenuItemClick, this, wxID_SAVEAS);
+    Bind(wxEVT_MENU, &MainFrame::HandlePrintMenuItemClick, this, wxID_PRINT);
+    Bind(wxEVT_UPDATE_UI, &MainFrame::HandleUpdatePrintMenuItem, this, wxID_PRINT);
     Bind(wxEVT_MENU, &MainFrame::HandleUndoMenuItemClick, this, wxID_UNDO);
     Bind(wxEVT_MENU, &MainFrame::HandleRedoMenuItemClick, this, wxID_REDO);
     Bind(wxEVT_MENU, &MainFrame::HandleCopyMenuItemClick, this, wxID_COPY);
@@ -117,17 +132,14 @@ MainFrame::MainFrame(wxWindow* parent, const wxFileName& initialDirectory) : Mai
 
     // Let the active wxWidgets port supply its standard labels and accelerators.
     const long stockLabelFlags = wxSTOCK_WITH_MNEMONIC | wxSTOCK_WITH_ACCELERATOR;
+    m_fileMenu->FindItem(wxID_PRINT)->SetItemLabel(wxGetStockLabel(wxID_PRINT, stockLabelFlags));
     m_editMenu->FindItem(wxID_UNDO)->SetItemLabel(wxGetStockLabel(wxID_UNDO, stockLabelFlags));
     m_editMenu->FindItem(wxID_REDO)->SetItemLabel(wxGetStockLabel(wxID_REDO, stockLabelFlags));
     m_editMenu->FindItem(wxID_COPY)->SetItemLabel(wxGetStockLabel(wxID_COPY, stockLabelFlags));
     m_editMenu->FindItem(wxID_CUT)->SetItemLabel(wxGetStockLabel(wxID_CUT, stockLabelFlags));
     m_editMenu->FindItem(wxID_PASTE)->SetItemLabel(wxGetStockLabel(wxID_PASTE, stockLabelFlags));
-    if (wxMenuItem* findItem = m_editMenu->FindItem(wxID_FIND)) {
-        findItem->SetItemLabel(wxGetStockLabel(wxID_FIND, stockLabelFlags));
-    }
-    if (wxMenuItem* replaceItem = m_editMenu->FindItem(wxID_REPLACE)) {
-        replaceItem->SetItemLabel(wxGetStockLabel(wxID_REPLACE, stockLabelFlags));
-    }
+    m_editMenu->FindItem(wxID_FIND)->SetItemLabel(wxGetStockLabel(wxID_FIND, stockLabelFlags));
+    m_editMenu->FindItem(wxID_REPLACE)->SetItemLabel(wxGetStockLabel(wxID_REPLACE, stockLabelFlags));
 
     PopulateThemeMenu();
 
@@ -157,6 +169,7 @@ MainFrame::MainFrame(wxWindow* parent, const wxFileName& initialDirectory) : Mai
         {{_("All files"), {FileBrowserTreePanel::kFilterAllFiles}}, {_("Markdown"), {"md", "markdown"}}});
     PopulateFileBrowserKeyboardLayoutMenu();
     PopulateDefaultFileBrowserDirectoryMenu();
+    PopulatePrintLayoutMenu();
     Bind(wxEVT_UPDATE_UI, &FileBrowserTreePanel::HandleUpdateOpenMenuItem, m_fileBrowserPanel, wxID_OPEN);
 
     m_rightSplitter =
@@ -271,6 +284,25 @@ void MainFrame::HandleSaveMenuItemClick(wxCommandEvent& event) {
 
 void MainFrame::HandleSaveAsMenuItemClick(wxCommandEvent& event) {
     (void)m_markdownEditorPanel->SaveAs();
+}
+
+void MainFrame::HandlePrintMenuItemClick(wxCommandEvent& event) {
+    (void)event;
+    if (m_markdownPreviewPanel == nullptr || !m_markdownPreviewPanel->CanPrint()) {
+        return;
+    }
+
+    const PrintLayoutValues defaultLayout = ToDialogLayout(rottools::LoadPrintLayoutSettings());
+    PrintLayoutDialog layoutDialog(this, defaultLayout, PrintLayoutDialog::Mode::PrintOnce);
+    if (layoutDialog.ShowModal() != wxID_OK) {
+        return;
+    }
+
+    m_markdownPreviewPanel->PrintWithStyle(print_preview_css::Build(layoutDialog.GetLayout()));
+}
+
+void MainFrame::HandleUpdatePrintMenuItem(wxUpdateUIEvent& event) {
+    event.Enable(m_markdownPreviewPanel != nullptr && m_markdownPreviewPanel->CanPrint());
 }
 
 void MainFrame::HandleUndoMenuItemClick(wxCommandEvent& event) {
@@ -628,6 +660,25 @@ void MainFrame::HandleResetDefaultFileBrowserDirectory(wxCommandEvent& event) {
     rottools::SaveDefaultFileBrowserDirectory(wxFileName{});
 }
 
+void MainFrame::PopulatePrintLayoutMenu() {
+    auto* printLayoutItem = m_settingsMenu->Append(wxID_ANY, _("Print Layout..."));
+    Bind(wxEVT_MENU, &MainFrame::HandleDefaultPrintLayoutMenuItemClick, this, printLayoutItem->GetId());
+}
+
+void MainFrame::HandleDefaultPrintLayoutMenuItemClick(wxCommandEvent& event) {
+    (void)event;
+    PrintLayoutDialog layoutDialog(this, ToDialogLayout(rottools::LoadPrintLayoutSettings()),
+                                   PrintLayoutDialog::Mode::DefaultSettings);
+    if (layoutDialog.ShowModal() != wxID_OK) {
+        return;
+    }
+
+    rottools::SavePrintLayoutSettings(ToConfigLayout(layoutDialog.GetLayout()));
+    if (m_markdownPreviewPanel != nullptr) {
+        m_markdownPreviewPanel->Render(GetPreviewOptions(ScrollBehavior::KeepPosition));
+    }
+}
+
 void MainFrame::HandleFontMenuItemClick(wxCommandEvent& event) {
     const bool editorHadFocus = ContainsFocus(m_markdownEditorPanel);
     wxFontData fontData;
@@ -780,7 +831,9 @@ void MainFrame::HandleThemeMenuItemClick(wxCommandEvent& event) {
 }
 
 MarkdownPreviewOptions MainFrame::GetPreviewOptions(ScrollBehavior scrollBehavior) const {
-    return {.injectStyle = cssThemes[m_themeId].css,
+    const PrintLayoutValues printLayout = ToDialogLayout(rottools::LoadPrintLayoutSettings());
+    return {.injectStyle = wxString::FromUTF8(cssThemes[m_themeId].css),
+            .injectPrintStyle = print_preview_css::Build(printLayout),
             .injectScript = cssThemes[m_themeId].script,
             .scrollBehavior = scrollBehavior};
 }

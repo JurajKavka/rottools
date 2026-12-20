@@ -11,6 +11,7 @@ add_executable(rotpad
 target_compile_features(rotpad PRIVATE cxx_std_20)
 target_link_libraries(rotpad PRIVATE
     rottools::ui_texteditor
+    rottools::ui_printlayoutdialog
     rottools::ui_filetree
     rottools::fswatcher
     rottools::appconfig

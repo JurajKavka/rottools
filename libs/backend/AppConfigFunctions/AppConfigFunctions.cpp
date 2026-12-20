@@ -7,9 +7,13 @@
 
 namespace {
 constexpr auto kEditorFontSetting = "/editor/font";
+constexpr auto kPrintFontSizePtSetting = "/print/fontSizePt";
 constexpr auto kFileBrowserKeyboardLayoutSetting = "/fileBrowser/keyboardLayout";
 constexpr auto kFileBrowserDefaultDirectorySetting = "/fileBrowser/defaultDirectory";
 constexpr auto kBookmarksGroup = "/bookmarks";
+
+constexpr int kMinPrintFontSizePt = 6;
+constexpr int kMaxPrintFontSizePt = 14;
 
 class ScopedConfigPath final {
    public:
@@ -54,6 +58,25 @@ wxFont LoadEditorFont(const wxFont& fallback) {
 void SaveEditorFont(const wxFont& font) {
     wxConfigBase* config = wxConfigBase::Get();
     if (config->Write(kEditorFontSetting, font.GetNativeFontInfoDesc())) {
+        config->Flush();
+    }
+}
+
+PrintLayoutSettings LoadPrintLayoutSettings() {
+    wxConfigBase* config = wxConfigBase::Get();
+    PrintLayoutSettings settings;
+
+    long storedFontSize = 0;
+    if (config->Read(kPrintFontSizePtSetting, &storedFontSize)) {
+        settings.fontSizePt = std::clamp(static_cast<int>(storedFontSize), kMinPrintFontSizePt, kMaxPrintFontSizePt);
+    }
+    return settings;
+}
+
+void SavePrintLayoutSettings(const PrintLayoutSettings& settings) {
+    wxConfigBase* config = wxConfigBase::Get();
+    if (config->Write(kPrintFontSizePtSetting,
+                      std::clamp(settings.fontSizePt, kMinPrintFontSizePt, kMaxPrintFontSizePt))) {
         config->Flush();
     }
 }

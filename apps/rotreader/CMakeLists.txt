@@ -6,6 +6,7 @@ add_executable(rotreader
     main.cpp
     MainFrame.cpp
     MainFrameWx.cpp
+    PrintPreviewCss.cpp
 )
 
 target_compile_features(rotreader PRIVATE cxx_std_20)
@@ -16,6 +17,7 @@ target_link_libraries(rotreader PRIVATE
     rottools::ui_htmlsource
     rottools::ui_textfilepreviewdialog
     rottools::ui_csvfilepreviewdialog
+    rottools::ui_printlayoutdialog
     rottools::ui_markdowneditor
     rottools::ui_filetree
     rottools::ui_filedrop

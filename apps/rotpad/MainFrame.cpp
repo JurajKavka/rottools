@@ -23,6 +23,7 @@
 #include "FileBrowserTreePanel.h"
 #include "FsWatcher.h"
 #include "HelperFunctions.h"
+#include "PrintLayoutDialog.h"
 #include "TextEditorPanel.h"
 #include "version.h"
 
@@ -30,6 +31,26 @@ namespace {
 constexpr auto kTextFileWildcard =
     "Supported text files (*.txt;*.json;*.csv;*.md;*.sql)|*.txt;*.json;*.csv;*.md;*.sql|All files (*.*)|*.*";
 constexpr auto kApplicationTitle = "ROT Pad";
+
+PrintLayoutValues ToDialogLayout(const rottools::PrintLayoutSettings& settings) {
+    return {
+        .fontSizePt = settings.fontSizePt,
+    };
+}
+
+rottools::PrintLayoutSettings ToConfigLayout(const PrintLayoutValues& layout) {
+    return {
+        .fontSizePt = layout.fontSizePt,
+    };
+}
+
+TextPrintLayout ToTextPrintLayout(const PrintLayoutValues& layout) {
+    const int lineSpacingPercent = layout.fontSizePt <= 8 ? 20 : (layout.fontSizePt >= 11 ? 30 : 25);
+    return {
+        .fontSizePt = layout.fontSizePt,
+        .lineSpacingPercent = lineSpacingPercent,
+    };
+}
 
 bool ReadDocument(const wxFileName& filePath, wxString& text) {
     return ReadTextFileUtf8(filePath, text, std::numeric_limits<std::size_t>::max()) == TextFileReadResult::Ok;
@@ -53,6 +74,7 @@ MainFrame::MainFrame(wxWindow* parent, const wxFileName& initialDirectory) : Mai
     Bind(wxEVT_MENU, &MainFrame::HandleOpenFileMenuItemClick, this, wxID_OPEN);
     Bind(wxEVT_MENU, &MainFrame::HandleSaveMenuItemClick, this, wxID_SAVE);
     Bind(wxEVT_MENU, &MainFrame::HandleSaveAsMenuItemClick, this, wxID_SAVEAS);
+    Bind(wxEVT_MENU, &MainFrame::HandlePrintMenuItemClick, this, wxID_PRINT);
     Bind(wxEVT_MENU, &MainFrame::HandleUndoMenuItemClick, this, wxID_UNDO);
     Bind(wxEVT_MENU, &MainFrame::HandleRedoMenuItemClick, this, wxID_REDO);
     Bind(wxEVT_MENU, &MainFrame::HandleCopyMenuItemClick, this, wxID_COPY);
@@ -88,6 +110,7 @@ MainFrame::MainFrame(wxWindow* parent, const wxFileName& initialDirectory) : Mai
 
     // Let the active wxWidgets port supply its standard labels and accelerators.
     const long stockLabelFlags = wxSTOCK_WITH_MNEMONIC | wxSTOCK_WITH_ACCELERATOR;
+    m_fileMenu->FindItem(wxID_PRINT)->SetItemLabel(wxGetStockLabel(wxID_PRINT, stockLabelFlags));
     m_editMenu->FindItem(wxID_UNDO)->SetItemLabel(wxGetStockLabel(wxID_UNDO, stockLabelFlags));
     m_editMenu->FindItem(wxID_REDO)->SetItemLabel(wxGetStockLabel(wxID_REDO, stockLabelFlags));
     m_editMenu->FindItem(wxID_COPY)->SetItemLabel(wxGetStockLabel(wxID_COPY, stockLabelFlags));
@@ -130,7 +153,9 @@ MainFrame::MainFrame(wxWindow* parent, const wxFileName& initialDirectory) : Mai
     Bind(wxEVT_UPDATE_UI, &FileBrowserTreePanel::HandleUpdateOpenMenuItem, m_fileBrowserPanel, wxID_OPEN);
     m_textEditorPanel = new TextEditorPanel(m_mainSplitter);
     m_textEditorPanel->SetEditorFont(rottools::LoadEditorFont(m_textEditorPanel->GetEditorFont()));
+    m_textEditorPanel->SetPrintLayout(ToTextPrintLayout(ToDialogLayout(rottools::LoadPrintLayoutSettings())));
     m_textEditorPanel->SetWordWrap(true);
+    PopulatePrintLayoutMenu();
     m_viewMenu->Check(wxID_WORDWRAP, true);
 
     m_mainSplitter->SetMinimumPaneSize(100);
@@ -211,6 +236,23 @@ void MainFrame::HandleSaveMenuItemClick(wxCommandEvent& event) {
 
 void MainFrame::HandleSaveAsMenuItemClick(wxCommandEvent& event) {
     (void)SaveDocumentAs();
+}
+
+void MainFrame::HandlePrintMenuItemClick(wxCommandEvent& event) {
+    (void)event;
+    const bool editorHadFocus = ContainsFocus(m_textEditorPanel);
+    const PrintLayoutValues defaultLayout = ToDialogLayout(rottools::LoadPrintLayoutSettings());
+    PrintLayoutDialog layoutDialog(this, defaultLayout, PrintLayoutDialog::Mode::PrintOnce);
+    if (layoutDialog.ShowModal() == wxID_OK) {
+        const wxString documentTitle = m_currentFile.IsOk() ? m_currentFile.GetFullName() : wxString(_("Untitled"));
+        if (m_textEditorPanel->Print(this, documentTitle, ToTextPrintLayout(layoutDialog.GetLayout())) ==
+            TextEditorPanel::PrintResult::Error) {
+            wxMessageBox(_("Could not print the document."), _("Print"), wxOK | wxICON_ERROR, this);
+        }
+    }
+    if (editorHadFocus) {
+        m_textEditorPanel->FocusEditor();
+    }
 }
 
 bool MainFrame::SaveDocument() {
@@ -833,6 +875,26 @@ void MainFrame::HandleChooseDefaultFileBrowserDirectory(wxCommandEvent& event) {
 
 void MainFrame::HandleResetDefaultFileBrowserDirectory(wxCommandEvent& event) {
     rottools::SaveDefaultFileBrowserDirectory(wxFileName{});
+}
+
+void MainFrame::PopulatePrintLayoutMenu() {
+    auto* printLayoutItem = m_settingsMenu->Append(wxID_ANY, _("Print Layout..."));
+    Bind(wxEVT_MENU, &MainFrame::HandleDefaultPrintLayoutMenuItemClick, this, printLayoutItem->GetId());
+}
+
+void MainFrame::HandleDefaultPrintLayoutMenuItemClick(wxCommandEvent& event) {
+    (void)event;
+    const bool editorHadFocus = ContainsFocus(m_textEditorPanel);
+    PrintLayoutDialog layoutDialog(this, ToDialogLayout(rottools::LoadPrintLayoutSettings()),
+                                   PrintLayoutDialog::Mode::DefaultSettings);
+    if (layoutDialog.ShowModal() == wxID_OK) {
+        const PrintLayoutValues updatedLayout = layoutDialog.GetLayout();
+        rottools::SavePrintLayoutSettings(ToConfigLayout(updatedLayout));
+        m_textEditorPanel->SetPrintLayout(ToTextPrintLayout(updatedLayout));
+    }
+    if (editorHadFocus) {
+        m_textEditorPanel->FocusEditor();
+    }
 }
 
 void MainFrame::HandleFontMenuItemClick(wxCommandEvent& event) {

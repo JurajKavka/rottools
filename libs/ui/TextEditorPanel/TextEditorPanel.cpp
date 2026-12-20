@@ -1,5 +1,8 @@
 #include "TextEditorPanel.h"
 
+#include <wx/cmndata.h>
+#include <wx/intl.h>
+#include <wx/print.h>
 #include <wx/sizer.h>
 #include <wx/textctrl.h>
 #ifdef __WXOSX__
@@ -7,6 +10,8 @@
 #endif
 
 #include <algorithm>
+
+#include "TextPrintout.h"
 
 namespace {
 long TextEditorStyle(bool wordWrapEnabled) {
@@ -33,6 +38,8 @@ TextEditorPanel::TextEditorPanel(wxWindow* parent) : TextEditorPanelWx(parent) {
     m_textEditor->EmptyUndoBuffer();
     m_textEditor->DiscardEdits();
 }
+
+TextEditorPanel::~TextEditorPanel() = default;
 
 void TextEditorPanel::LoadText(const wxString& text, bool keepPosition) {
     long selectionStart = 0;
@@ -267,6 +274,49 @@ void TextEditorPanel::SetEditorFont(const wxFont& font) {
 
 wxFont TextEditorPanel::GetEditorFont() const {
     return m_textEditor->GetFont();
+}
+
+void TextEditorPanel::SetPrintLayout(const TextPrintLayout& layout) {
+    m_printLayout = layout;
+}
+
+const TextPrintLayout& TextEditorPanel::GetPrintLayout() const {
+    return m_printLayout;
+}
+
+TextEditorPanel::PrintResult TextEditorPanel::Print(wxWindow* dialogParent, const wxString& documentTitle) {
+    return Print(dialogParent, documentTitle, m_printLayout);
+}
+
+TextEditorPanel::PrintResult TextEditorPanel::Print(wxWindow* dialogParent, const wxString& documentTitle,
+                                                    const TextPrintLayout& layout) {
+    if (!m_printData) {
+        m_printData = std::make_unique<wxPrintData>();
+    }
+
+    wxPrintDialogData printDialogData(*m_printData);
+    printDialogData.EnablePageNumbers(true);
+    printDialogData.EnableSelection(false);
+    printDialogData.EnablePrintToFile(true);
+    printDialogData.SetMinPage(1);
+
+    wxPageSetupDialogData pageSetupData(*m_printData);
+    pageSetupData.SetMarginTopLeft(wxPoint(layout.leftMarginMm, layout.topMarginMm));
+    pageSetupData.SetMarginBottomRight(wxPoint(layout.rightMarginMm, layout.bottomMarginMm));
+
+    const wxString title = documentTitle.IsEmpty() ? wxString(_("Untitled")) : documentTitle;
+    TextPrintout printout(title, GetText(), GetEditorFont(), pageSetupData, layout);
+    wxPrinter printer(&printDialogData);
+    wxWindow* parent = dialogParent != nullptr ? dialogParent : this;
+    if (!printer.Print(parent, &printout, true)) {
+        if (wxPrinter::GetLastError() == wxPRINTER_ERROR) {
+            return PrintResult::Error;
+        }
+        return PrintResult::Cancelled;
+    }
+
+    *m_printData = printer.GetPrintDialogData().GetPrintData();
+    return PrintResult::Printed;
 }
 
 void TextEditorPanel::FocusEditor() {

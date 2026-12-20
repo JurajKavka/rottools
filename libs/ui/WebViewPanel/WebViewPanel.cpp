@@ -4,6 +4,8 @@
 #include <wx/utils.h>
 #include <wx/webview.h>
 
+#include <format>
+
 namespace {
 
 /**
@@ -53,6 +55,41 @@ void WebViewPanel::Copy() {
 
 bool WebViewPanel::CanCopy() const {
     return m_webView != nullptr && m_webView->CanCopy();
+}
+
+void WebViewPanel::Print() {
+    if (CanPrint()) {
+        m_pendingPrintToken = 0;
+        m_webView->Print();
+    }
+}
+
+void WebViewPanel::PrintWithStyle(const wxString& styleElementId, const wxString& css) {
+    if (!CanPrint()) {
+        return;
+    }
+
+    m_pendingPrintToken = m_nextPrintToken++;
+    if (m_pendingPrintToken == 0) {
+        m_pendingPrintToken = m_nextPrintToken++;
+    }
+
+    const wxString script = wxString::FromUTF8(std::format(R"((function () {{
+    var id = "{}";
+    var styleEl = document.getElementById(id);
+    if (!styleEl) {{
+        styleEl = document.createElement("style");
+        styleEl.id = id;
+        (document.head || document.documentElement).appendChild(styleEl);
+    }}
+    styleEl.textContent = "{}";
+}})();)",
+                                                           EscapeForJsString(styleElementId), EscapeForJsString(css)));
+    m_webView->RunScriptAsync(script, reinterpret_cast<void*>(m_pendingPrintToken));
+}
+
+bool WebViewPanel::CanPrint() const {
+    return m_webView != nullptr;
 }
 
 wxString WebViewPanel::GetSelectedText() const {
@@ -117,13 +154,27 @@ void WebViewPanel::HandleWebViewNavigation(wxWebViewEvent& event) {
     wxLaunchDefaultBrowser(url);
 }
 
+void WebViewPanel::HandleWebViewScriptResult(wxWebViewEvent& event) {
+    if (m_pendingPrintToken == 0 || event.GetClientData() != reinterpret_cast<void*>(m_pendingPrintToken)) {
+        event.Skip();
+        return;
+    }
+
+    m_pendingPrintToken = 0;
+    if (m_webView != nullptr) {
+        m_webView->Print();
+    }
+}
+
 void WebViewPanel::LoadHtml(const wxString& html, ScrollBehavior scrollBehavior) {
+    m_pendingPrintToken = 0;
     if (!m_webView) {
         // 3. Instantiate the wxWebView
         m_webView = wxWebView::New(this, wxID_ANY);
         m_webView->Bind(wxEVT_LEFT_DOWN, &WebViewPanel::HandleWebViewLeftDown, this);
         m_webView->Bind(wxEVT_WEBVIEW_NAVIGATING, &WebViewPanel::HandleWebViewNavigation, this);
         m_webView->Bind(wxEVT_WEBVIEW_NEWWINDOW, &WebViewPanel::HandleWebViewNavigation, this);
+        m_webView->Bind(wxEVT_WEBVIEW_SCRIPT_RESULT, &WebViewPanel::HandleWebViewScriptResult, this);
         wxSizer* mainSizer = GetSizer();
         // 4. Add it to the sizer, expanding to fill the panel
         mainSizer->Add(m_webView, 1, wxEXPAND | wxALL, 0);
