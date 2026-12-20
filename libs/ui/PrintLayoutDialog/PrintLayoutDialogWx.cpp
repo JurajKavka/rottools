@@ -108,7 +108,7 @@ PrintLayoutDialogWx::PrintLayoutDialogWx( wxWindow* parent, wxWindowID id, const
 	buttonsSizer->Add( m_stdDialogSizer, 1, wxEXPAND, 0 );
 
 
-	mainSizer->Add( buttonsSizer, 0, wxALIGN_CENTER_VERTICAL|wxEXPAND, 0 );
+	mainSizer->Add( buttonsSizer, 0, wxEXPAND, 0 );
 
 
 	bSizer1->Add( mainSizer, 1, wxALL|wxEXPAND, 12 );
