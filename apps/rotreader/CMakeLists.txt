@@ -6,6 +6,7 @@ add_executable(rotreader
     main.cpp
     MainFrame.cpp
     MainFrameWx.cpp
+    PrintPreviewCss.cpp
 )
 
 target_compile_features(rotreader PRIVATE cxx_std_20)
