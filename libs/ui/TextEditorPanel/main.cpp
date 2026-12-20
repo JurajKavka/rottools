@@ -151,6 +151,33 @@ bool CheckPrinting() {
                        multiPagePrintout.OnPrintPage(maxPage) && !multiPagePrintout.HasPage(maxPage + 1),
                    "long document paginates across multiple pages") &&
              passed;
+    passed = Check(multiPagePrintout.GetPrintFont().GetPointSize() == TextPrintLayout{}.fontSizePt,
+                   "default print layout decouples print point size from the 12 pt screen font") &&
+             passed;
+
+    wxPageSetupDialogData wideMarginsSetup;
+    wideMarginsSetup.SetMarginTopLeft(wxPoint(30, 20));
+    wideMarginsSetup.SetMarginBottomRight(wxPoint(25, 22));
+    const TextPrintLayout compactLayout{.topMarginMm = 20,
+                                        .bottomMarginMm = 22,
+                                        .leftMarginMm = 30,
+                                        .rightMarginMm = 25,
+                                        .fontSizePt = 9,
+                                        .lineSpacingPercent = 20,
+                                        .tabWidth = 2};
+    TextPrintout compactPrintout("Compact", longDocument, font, wideMarginsSetup, compactLayout);
+    configurePrintout(compactPrintout);
+    compactPrintout.OnPreparePrinting();
+    passed =
+        Check(compactPrintout.GetPrintFont().GetPointSize() == 9, "custom print point size overrides screen size") &&
+        passed;
+    passed = Check(compactPrintout.GetContentRect().GetWidth() < multiPagePrintout.GetContentRect().GetWidth() &&
+                       compactPrintout.GetContentRect().GetLeft() > multiPagePrintout.GetContentRect().GetLeft(),
+                   "asymmetric left/right margins narrow and inset the printable content rect") &&
+             passed;
+    passed = Check(compactPrintout.GetLinesPerPage() != multiPagePrintout.GetLinesPerPage(),
+                   "font size and line spacing adjust lines per page") &&
+             passed;
 
     return passed;
 }

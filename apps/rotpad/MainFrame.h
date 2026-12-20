@@ -32,6 +32,8 @@ class MainFrame final : public MainFrameWx {
     wxFindReplaceDialog* m_findDialog = nullptr;
     bool m_findDialogIsReplace = false;
     bool m_findInFileBrowserTree = false;
+    wxWindowID m_printLayoutMenuBaseId = wxID_ANY;
+    int m_printLayoutPresetIndex = 1;
 
     void HandleNewFileMenuItemClick(wxCommandEvent& event);
     void HandleNewWindowMenuItemClick(wxCommandEvent& event);
@@ -108,6 +110,8 @@ class MainFrame final : public MainFrameWx {
     void PopulateDefaultFileBrowserDirectoryMenu();
     void HandleChooseDefaultFileBrowserDirectory(wxCommandEvent& event);
     void HandleResetDefaultFileBrowserDirectory(wxCommandEvent& event);
+    void PopulatePrintLayoutMenu();
+    void HandlePrintLayoutMenuItemClick(wxCommandEvent& event);
     bool SaveTextFile(const wxFileName& filePath, bool recreationConfirmed = false);
 
    public:

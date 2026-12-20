@@ -6,6 +6,7 @@
 
 #include "HelperFunctions.h"
 #include "TextEditorPanelWx.h"
+#include "TextPrintout.h"
 
 class wxFont;
 class wxPrintData;
@@ -17,6 +18,7 @@ class TextEditorPanel : public TextEditorPanelWx {
     wxString m_savedText;
     bool m_wordWrapEnabled = false;
     std::unique_ptr<wxPrintData> m_printData;
+    TextPrintLayout m_printLayout;
 
     void RecreateTextEditor(bool wordWrapEnabled);
     [[nodiscard]] std::optional<std::pair<long, long>> FindMatch(const wxString& text, const TextSearchOptions& options,
@@ -60,6 +62,8 @@ class TextEditorPanel : public TextEditorPanelWx {
     [[nodiscard]] bool IsWordWrapEnabled() const;
     void SetEditorFont(const wxFont& font);
     [[nodiscard]] wxFont GetEditorFont() const;
+    void SetPrintLayout(const TextPrintLayout& layout);
+    [[nodiscard]] const TextPrintLayout& GetPrintLayout() const;
     [[nodiscard]] PrintResult Print(wxWindow* dialogParent, const wxString& documentTitle);
     void FocusEditor();
 };

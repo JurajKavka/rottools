@@ -14,8 +14,6 @@
 #include "TextPrintout.h"
 
 namespace {
-constexpr int kPrintMarginMm = 15;
-
 long TextEditorStyle(bool wordWrapEnabled) {
     return wxTE_MULTILINE | (wordWrapEnabled ? 0 : wxTE_DONTWRAP);
 }
@@ -278,6 +276,14 @@ wxFont TextEditorPanel::GetEditorFont() const {
     return m_textEditor->GetFont();
 }
 
+void TextEditorPanel::SetPrintLayout(const TextPrintLayout& layout) {
+    m_printLayout = layout;
+}
+
+const TextPrintLayout& TextEditorPanel::GetPrintLayout() const {
+    return m_printLayout;
+}
+
 TextEditorPanel::PrintResult TextEditorPanel::Print(wxWindow* dialogParent, const wxString& documentTitle) {
     if (!m_printData) {
         m_printData = std::make_unique<wxPrintData>();
@@ -290,11 +296,11 @@ TextEditorPanel::PrintResult TextEditorPanel::Print(wxWindow* dialogParent, cons
     printDialogData.SetMinPage(1);
 
     wxPageSetupDialogData pageSetupData(*m_printData);
-    pageSetupData.SetMarginTopLeft(wxPoint(kPrintMarginMm, kPrintMarginMm));
-    pageSetupData.SetMarginBottomRight(wxPoint(kPrintMarginMm, kPrintMarginMm));
+    pageSetupData.SetMarginTopLeft(wxPoint(m_printLayout.leftMarginMm, m_printLayout.topMarginMm));
+    pageSetupData.SetMarginBottomRight(wxPoint(m_printLayout.rightMarginMm, m_printLayout.bottomMarginMm));
 
     const wxString title = documentTitle.IsEmpty() ? wxString(_("Untitled")) : documentTitle;
-    TextPrintout printout(title, GetText(), GetEditorFont(), pageSetupData);
+    TextPrintout printout(title, GetText(), GetEditorFont(), pageSetupData, m_printLayout);
     wxPrinter printer(&printDialogData);
     wxWindow* parent = dialogParent != nullptr ? dialogParent : this;
     if (!printer.Print(parent, &printout, true)) {

@@ -11,6 +11,7 @@
 #include <wx/utils.h>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <functional>
 #include <limits>
@@ -30,6 +31,35 @@ namespace {
 constexpr auto kTextFileWildcard =
     "Supported text files (*.txt;*.json;*.csv;*.md;*.sql)|*.txt;*.json;*.csv;*.md;*.sql|All files (*.*)|*.*";
 constexpr auto kApplicationTitle = "ROT Pad";
+
+struct PrintLayoutPreset {
+    const char* label = "";
+    TextPrintLayout layout{};
+};
+
+constexpr std::array<PrintLayoutPreset, 3> kPrintLayoutPresets = {{
+    {"Compact (9 pt)",
+     {.topMarginMm = 16,
+      .bottomMarginMm = 16,
+      .leftMarginMm = 18,
+      .rightMarginMm = 18,
+      .fontSizePt = 9,
+      .lineSpacingPercent = 20}},
+    {"Standard (10 pt)",
+     {.topMarginMm = 20,
+      .bottomMarginMm = 20,
+      .leftMarginMm = 24,
+      .rightMarginMm = 24,
+      .fontSizePt = 10,
+      .lineSpacingPercent = 25}},
+    {"Comfortable (11 pt)",
+     {.topMarginMm = 24,
+      .bottomMarginMm = 24,
+      .leftMarginMm = 28,
+      .rightMarginMm = 28,
+      .fontSizePt = 11,
+      .lineSpacingPercent = 30}},
+}};
 
 bool ReadDocument(const wxFileName& filePath, wxString& text) {
     return ReadTextFileUtf8(filePath, text, std::numeric_limits<std::size_t>::max()) == TextFileReadResult::Ok;
@@ -133,6 +163,7 @@ MainFrame::MainFrame(wxWindow* parent, const wxFileName& initialDirectory) : Mai
     m_textEditorPanel = new TextEditorPanel(m_mainSplitter);
     m_textEditorPanel->SetEditorFont(rottools::LoadEditorFont(m_textEditorPanel->GetEditorFont()));
     m_textEditorPanel->SetWordWrap(true);
+    PopulatePrintLayoutMenu();
     m_viewMenu->Check(wxID_WORDWRAP, true);
 
     m_mainSplitter->SetMinimumPaneSize(100);
@@ -847,6 +878,29 @@ void MainFrame::HandleChooseDefaultFileBrowserDirectory(wxCommandEvent& event) {
 
 void MainFrame::HandleResetDefaultFileBrowserDirectory(wxCommandEvent& event) {
     rottools::SaveDefaultFileBrowserDirectory(wxFileName{});
+}
+
+void MainFrame::PopulatePrintLayoutMenu() {
+    auto* printMenu = new wxMenu;
+    m_printLayoutMenuBaseId = wxWindow::NewControlId(static_cast<int>(kPrintLayoutPresets.size()));
+    for (std::size_t index = 0; index < kPrintLayoutPresets.size(); ++index) {
+        printMenu->AppendRadioItem(m_printLayoutMenuBaseId + static_cast<int>(index),
+                                   wxGetTranslation(kPrintLayoutPresets[index].label));
+    }
+    printMenu->Check(m_printLayoutMenuBaseId + m_printLayoutPresetIndex, true);
+    m_settingsMenu->AppendSubMenu(printMenu, _("Print Layout"));
+    Bind(wxEVT_MENU, &MainFrame::HandlePrintLayoutMenuItemClick, this, m_printLayoutMenuBaseId,
+         m_printLayoutMenuBaseId + static_cast<int>(kPrintLayoutPresets.size()) - 1);
+    m_textEditorPanel->SetPrintLayout(kPrintLayoutPresets[static_cast<std::size_t>(m_printLayoutPresetIndex)].layout);
+}
+
+void MainFrame::HandlePrintLayoutMenuItemClick(wxCommandEvent& event) {
+    const int index = event.GetId() - m_printLayoutMenuBaseId;
+    if (index < 0 || static_cast<std::size_t>(index) >= kPrintLayoutPresets.size()) {
+        return;
+    }
+    m_printLayoutPresetIndex = index;
+    m_textEditorPanel->SetPrintLayout(kPrintLayoutPresets[static_cast<std::size_t>(index)].layout);
 }
 
 void MainFrame::HandleFontMenuItemClick(wxCommandEvent& event) {

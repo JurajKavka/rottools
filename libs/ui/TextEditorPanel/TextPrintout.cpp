@@ -163,12 +163,23 @@ std::vector<wxString> BuildWrappedLines(const wxString& text, int maxWidth, wxDC
 
 }  // namespace rottools::text_printout
 
+namespace {
+[[nodiscard]] wxFont MakePrintFont(const wxFont& editorFont, int fontSizePt) {
+    wxFont printFont = editorFont.IsOk() ? editorFont : wxFont(wxFontInfo(10).Family(wxFONTFAMILY_TELETYPE));
+    if (fontSizePt > 0) {
+        printFont.SetPointSize(fontSizePt);
+    }
+    return printFont;
+}
+}  // namespace
+
 TextPrintout::TextPrintout(const wxString& title, const wxString& text, const wxFont& font,
-                           const wxPageSetupDialogData& pageSetupData)
+                           const wxPageSetupDialogData& pageSetupData, const TextPrintLayout& layout)
     : wxPrintout(title),
       m_text(text),
-      m_font(font.IsOk() ? font : wxFont(wxFontInfo(12).Family(wxFONTFAMILY_TELETYPE))),
-      m_pageSetupData(pageSetupData) {}
+      m_font(MakePrintFont(font, layout.fontSizePt)),
+      m_pageSetupData(pageSetupData),
+      m_layout(layout) {}
 
 void TextPrintout::OnPreparePrinting() {
     wxDC* dc = GetDC();
@@ -254,11 +265,13 @@ void TextPrintout::EnsureLayout(wxDC& dc) {
 
     dc.SetFont(m_font);
     const int charHeight = std::max(1, dc.GetTextExtent("Mg").GetHeight());
-    const int lineSpacing = std::max(1, charHeight / 6);
+    const int spacingPercent = std::max(0, m_layout.lineSpacingPercent);
+    const int lineSpacing = spacingPercent > 0 ? std::max(1, (charHeight * spacingPercent + 50) / 100) : 0;
     m_lineHeight = charHeight + lineSpacing;
     m_linesPerPage = std::max(1, m_contentRect.GetHeight() / m_lineHeight);
 
-    m_wrappedLines = rottools::text_printout::BuildWrappedLines(m_text, m_contentRect.GetWidth(), dc);
+    m_wrappedLines =
+        rottools::text_printout::BuildWrappedLines(m_text, m_contentRect.GetWidth(), dc, m_layout.tabWidth);
     const std::size_t linesPerPage = static_cast<std::size_t>(m_linesPerPage);
     const std::size_t pages = m_wrappedLines.empty() ? 1 : (m_wrappedLines.size() + linesPerPage - 1) / linesPerPage;
     m_pageCount = std::max(1, static_cast<int>(pages));

@@ -17,7 +17,9 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <format>
 #include <functional>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -41,7 +43,46 @@ constexpr auto kApplicationTitle = "ROT Reader";
 constexpr std::size_t kMaximumSearchSeedLength = 150;
 constexpr std::size_t kMaximumReferenceBytes = 50 * 1024 * 1024;
 constexpr int kFindDialogMarginDip = 12;
-constexpr auto kPrintPreviewCss = R"CSS(
+
+struct MarkdownPrintLayout {
+    int topBottomPageMarginMm = 20;
+    int leftRightPageMarginMm = 16;
+    int horizontalPaddingMm = 6;
+    int maxWidthRem = 46;
+    int fontSizePt = 10;
+    const char* lineHeight = "1.55";
+};
+
+struct PrintLayoutPreset {
+    const char* label = "";
+    MarkdownPrintLayout layout{};
+};
+
+constexpr std::array<PrintLayoutPreset, 3> kPrintLayoutPresets = {{
+    {"Compact (9 pt)",
+     {.topBottomPageMarginMm = 15,
+      .leftRightPageMarginMm = 13,
+      .horizontalPaddingMm = 5,
+      .maxWidthRem = 55,
+      .fontSizePt = 9,
+      .lineHeight = "1.45"}},
+    {"Standard (10 pt)",
+     {.topBottomPageMarginMm = 20,
+      .leftRightPageMarginMm = 16,
+      .horizontalPaddingMm = 6,
+      .maxWidthRem = 46,
+      .fontSizePt = 10,
+      .lineHeight = "1.55"}},
+    {"Comfortable (11 pt)",
+     {.topBottomPageMarginMm = 24,
+      .leftRightPageMarginMm = 20,
+      .horizontalPaddingMm = 8,
+      .maxWidthRem = 39,
+      .fontSizePt = 11,
+      .lineHeight = "1.65"}},
+}};
+
+constexpr auto kPrintPreviewBaseCss = R"CSS(
 @media print {
     :root {
         color-scheme: light;
@@ -52,16 +93,11 @@ constexpr auto kPrintPreviewCss = R"CSS(
         --rd-ink: #000;
         --rd-ink-muted: #4a4a4a;
         --rd-ink-faint: #737373;
-        --rd-accent: #0078d4;
+        --rd-accent: #005a9e;
         --rd-accent-hover: #000;
         --rd-mark-bg: #fbeaa8;
         --rd-mark-ink: #000;
         --rd-check-mark: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path fill='none' stroke='%23ffffff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round' d='M3.5 8.4l3 3 6-6.8'/></svg>");
-    }
-    body {
-        max-width: none;
-        padding: 0;
-        background: #fff;
     }
     pre + button[data-rd-copy-code] {
         display: none !important;
@@ -79,6 +115,13 @@ constexpr auto kPrintPreviewCss = R"CSS(
         max-width: 100%;
         overflow-x: visible;
     }
+    p {
+        orphans: 3;
+        widows: 3;
+    }
+    h1 {
+        margin-block-end: var(--rd-space-4);
+    }
     h1, h2, h3, h4, h5 {
         break-after: avoid;
         page-break-after: avoid;
@@ -89,6 +132,50 @@ constexpr auto kPrintPreviewCss = R"CSS(
     }
 }
 )CSS";
+
+wxString BuildPrintPreviewCss(const MarkdownPrintLayout& layout) {
+    const std::string dynamicLayoutCss = std::format(
+        R"CSS(
+@page {{
+    margin: {}mm {}mm;
+}}
+@media print {{
+    :root {{
+        --rd-font-size: 1rem;
+        --rd-line-height: {};
+        --rd-size-h1: 1.75rem;
+        --rd-leading-h1: 2.2rem;
+        --rd-size-h2: 1.4rem;
+        --rd-leading-h2: 1.85rem;
+        --rd-size-h3: 1.2rem;
+        --rd-leading-h3: 1.6rem;
+        --rd-size-h4: 1.05rem;
+        --rd-leading-h4: 1.45rem;
+        --rd-size-h5: 1rem;
+        --rd-leading-h5: 1.4rem;
+        --rd-size-code: 0.875rem;
+        --rd-leading-code: 1.4rem;
+        --rd-heading-space-before: 1.5rem;
+        --rd-subheading-space-before: 1.2rem;
+        --rd-block-gap: 0.75rem;
+        --rd-rule-gap: 1.5rem;
+    }}
+    html {{
+        font-size: {}pt;
+    }}
+    body {{
+        max-width: calc({}rem + {}mm);
+        padding: 0 {}mm;
+        margin: 0 auto;
+        background: #fff;
+    }}
+}}
+)CSS",
+        layout.topBottomPageMarginMm, layout.leftRightPageMarginMm, layout.lineHeight, layout.fontSizePt,
+        layout.maxWidthRem, 2 * layout.horizontalPaddingMm, layout.horizontalPaddingMm);
+
+    return wxString::FromUTF8(kPrintPreviewBaseCss) + wxString::FromUTF8(dynamicLayoutCss);
+}
 }  // namespace
 
 MainFrame::MainFrame(wxWindow* parent, const wxFileName& initialDirectory) : MainFrameWx(parent) {
@@ -204,6 +291,7 @@ MainFrame::MainFrame(wxWindow* parent, const wxFileName& initialDirectory) : Mai
         {{_("All files"), {FileBrowserTreePanel::kFilterAllFiles}}, {_("Markdown"), {"md", "markdown"}}});
     PopulateFileBrowserKeyboardLayoutMenu();
     PopulateDefaultFileBrowserDirectoryMenu();
+    PopulatePrintLayoutMenu();
     Bind(wxEVT_UPDATE_UI, &FileBrowserTreePanel::HandleUpdateOpenMenuItem, m_fileBrowserPanel, wxID_OPEN);
 
     m_rightSplitter =
@@ -686,6 +774,30 @@ void MainFrame::HandleResetDefaultFileBrowserDirectory(wxCommandEvent& event) {
     rottools::SaveDefaultFileBrowserDirectory(wxFileName{});
 }
 
+void MainFrame::PopulatePrintLayoutMenu() {
+    auto* printMenu = new wxMenu;
+    m_printLayoutMenuBaseId = wxWindow::NewControlId(static_cast<int>(kPrintLayoutPresets.size()));
+    for (std::size_t index = 0; index < kPrintLayoutPresets.size(); ++index) {
+        printMenu->AppendRadioItem(m_printLayoutMenuBaseId + static_cast<int>(index),
+                                   wxGetTranslation(kPrintLayoutPresets[index].label));
+    }
+    printMenu->Check(m_printLayoutMenuBaseId + m_printLayoutPresetIndex, true);
+    m_settingsMenu->AppendSubMenu(printMenu, _("Print Layout"));
+    Bind(wxEVT_MENU, &MainFrame::HandlePrintLayoutMenuItemClick, this, m_printLayoutMenuBaseId,
+         m_printLayoutMenuBaseId + static_cast<int>(kPrintLayoutPresets.size()) - 1);
+}
+
+void MainFrame::HandlePrintLayoutMenuItemClick(wxCommandEvent& event) {
+    const int index = event.GetId() - m_printLayoutMenuBaseId;
+    if (index < 0 || static_cast<std::size_t>(index) >= kPrintLayoutPresets.size()) {
+        return;
+    }
+    m_printLayoutPresetIndex = index;
+    if (m_markdownPreviewPanel != nullptr) {
+        m_markdownPreviewPanel->Render(GetPreviewOptions(ScrollBehavior::KeepPosition));
+    }
+}
+
 void MainFrame::HandleFontMenuItemClick(wxCommandEvent& event) {
     const bool editorHadFocus = ContainsFocus(m_markdownEditorPanel);
     wxFontData fontData;
@@ -838,7 +950,9 @@ void MainFrame::HandleThemeMenuItemClick(wxCommandEvent& event) {
 }
 
 MarkdownPreviewOptions MainFrame::GetPreviewOptions(ScrollBehavior scrollBehavior) const {
-    return {.injectStyle = wxString::FromUTF8(cssThemes[m_themeId].css) + wxString::FromUTF8(kPrintPreviewCss),
+    const MarkdownPrintLayout& printLayout =
+        kPrintLayoutPresets[static_cast<std::size_t>(m_printLayoutPresetIndex)].layout;
+    return {.injectStyle = wxString::FromUTF8(cssThemes[m_themeId].css) + BuildPrintPreviewCss(printLayout),
             .injectScript = cssThemes[m_themeId].script,
             .scrollBehavior = scrollBehavior};
 }
