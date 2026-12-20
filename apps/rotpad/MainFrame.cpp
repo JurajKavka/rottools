@@ -11,7 +11,6 @@
 #include <wx/utils.h>
 
 #include <algorithm>
-#include <array>
 #include <cstddef>
 #include <functional>
 #include <limits>
@@ -24,6 +23,7 @@
 #include "FileBrowserTreePanel.h"
 #include "FsWatcher.h"
 #include "HelperFunctions.h"
+#include "PrintLayoutDialog.h"
 #include "TextEditorPanel.h"
 #include "version.h"
 
@@ -32,34 +32,37 @@ constexpr auto kTextFileWildcard =
     "Supported text files (*.txt;*.json;*.csv;*.md;*.sql)|*.txt;*.json;*.csv;*.md;*.sql|All files (*.*)|*.*";
 constexpr auto kApplicationTitle = "ROT Pad";
 
-struct PrintLayoutPreset {
-    const char* label = "";
-    TextPrintLayout layout{};
-};
+PrintLayoutValues ToDialogLayout(const rottools::PrintLayoutSettings& settings) {
+    return {
+        .fontSizePt = settings.fontSizePt,
+        .topMarginMm = settings.topMarginMm,
+        .bottomMarginMm = settings.bottomMarginMm,
+        .leftMarginMm = settings.leftMarginMm,
+        .rightMarginMm = settings.rightMarginMm,
+    };
+}
 
-constexpr std::array<PrintLayoutPreset, 3> kPrintLayoutPresets = {{
-    {"Compact (9 pt)",
-     {.topMarginMm = 16,
-      .bottomMarginMm = 16,
-      .leftMarginMm = 18,
-      .rightMarginMm = 18,
-      .fontSizePt = 9,
-      .lineSpacingPercent = 20}},
-    {"Standard (10 pt)",
-     {.topMarginMm = 20,
-      .bottomMarginMm = 20,
-      .leftMarginMm = 24,
-      .rightMarginMm = 24,
-      .fontSizePt = 10,
-      .lineSpacingPercent = 25}},
-    {"Comfortable (11 pt)",
-     {.topMarginMm = 24,
-      .bottomMarginMm = 24,
-      .leftMarginMm = 28,
-      .rightMarginMm = 28,
-      .fontSizePt = 11,
-      .lineSpacingPercent = 30}},
-}};
+rottools::PrintLayoutSettings ToConfigLayout(const PrintLayoutValues& layout) {
+    return {
+        .fontSizePt = layout.fontSizePt,
+        .topMarginMm = layout.topMarginMm,
+        .bottomMarginMm = layout.bottomMarginMm,
+        .leftMarginMm = layout.leftMarginMm,
+        .rightMarginMm = layout.rightMarginMm,
+    };
+}
+
+TextPrintLayout ToTextPrintLayout(const PrintLayoutValues& layout) {
+    const int lineSpacingPercent = layout.fontSizePt <= 8 ? 20 : (layout.fontSizePt >= 11 ? 30 : 25);
+    return {
+        .topMarginMm = layout.topMarginMm,
+        .bottomMarginMm = layout.bottomMarginMm,
+        .leftMarginMm = layout.leftMarginMm,
+        .rightMarginMm = layout.rightMarginMm,
+        .fontSizePt = layout.fontSizePt,
+        .lineSpacingPercent = lineSpacingPercent,
+    };
+}
 
 bool ReadDocument(const wxFileName& filePath, wxString& text) {
     return ReadTextFileUtf8(filePath, text, std::numeric_limits<std::size_t>::max()) == TextFileReadResult::Ok;
@@ -162,6 +165,7 @@ MainFrame::MainFrame(wxWindow* parent, const wxFileName& initialDirectory) : Mai
     Bind(wxEVT_UPDATE_UI, &FileBrowserTreePanel::HandleUpdateOpenMenuItem, m_fileBrowserPanel, wxID_OPEN);
     m_textEditorPanel = new TextEditorPanel(m_mainSplitter);
     m_textEditorPanel->SetEditorFont(rottools::LoadEditorFont(m_textEditorPanel->GetEditorFont()));
+    m_textEditorPanel->SetPrintLayout(ToTextPrintLayout(ToDialogLayout(rottools::LoadPrintLayoutSettings())));
     m_textEditorPanel->SetWordWrap(true);
     PopulatePrintLayoutMenu();
     m_viewMenu->Check(wxID_WORDWRAP, true);
@@ -249,9 +253,14 @@ void MainFrame::HandleSaveAsMenuItemClick(wxCommandEvent& event) {
 void MainFrame::HandlePrintMenuItemClick(wxCommandEvent& event) {
     (void)event;
     const bool editorHadFocus = ContainsFocus(m_textEditorPanel);
-    const wxString documentTitle = m_currentFile.IsOk() ? m_currentFile.GetFullName() : wxString(_("Untitled"));
-    if (m_textEditorPanel->Print(this, documentTitle) == TextEditorPanel::PrintResult::Error) {
-        wxMessageBox(_("Could not print the document."), _("Print"), wxOK | wxICON_ERROR, this);
+    const PrintLayoutValues defaultLayout = ToDialogLayout(rottools::LoadPrintLayoutSettings());
+    PrintLayoutDialog layoutDialog(this, defaultLayout, PrintLayoutDialog::Mode::PrintOnce);
+    if (layoutDialog.ShowModal() == wxID_OK) {
+        const wxString documentTitle = m_currentFile.IsOk() ? m_currentFile.GetFullName() : wxString(_("Untitled"));
+        if (m_textEditorPanel->Print(this, documentTitle, ToTextPrintLayout(layoutDialog.GetLayout())) ==
+            TextEditorPanel::PrintResult::Error) {
+            wxMessageBox(_("Could not print the document."), _("Print"), wxOK | wxICON_ERROR, this);
+        }
     }
     if (editorHadFocus) {
         m_textEditorPanel->FocusEditor();
@@ -881,26 +890,23 @@ void MainFrame::HandleResetDefaultFileBrowserDirectory(wxCommandEvent& event) {
 }
 
 void MainFrame::PopulatePrintLayoutMenu() {
-    auto* printMenu = new wxMenu;
-    m_printLayoutMenuBaseId = wxWindow::NewControlId(static_cast<int>(kPrintLayoutPresets.size()));
-    for (std::size_t index = 0; index < kPrintLayoutPresets.size(); ++index) {
-        printMenu->AppendRadioItem(m_printLayoutMenuBaseId + static_cast<int>(index),
-                                   wxGetTranslation(kPrintLayoutPresets[index].label));
-    }
-    printMenu->Check(m_printLayoutMenuBaseId + m_printLayoutPresetIndex, true);
-    m_settingsMenu->AppendSubMenu(printMenu, _("Print Layout"));
-    Bind(wxEVT_MENU, &MainFrame::HandlePrintLayoutMenuItemClick, this, m_printLayoutMenuBaseId,
-         m_printLayoutMenuBaseId + static_cast<int>(kPrintLayoutPresets.size()) - 1);
-    m_textEditorPanel->SetPrintLayout(kPrintLayoutPresets[static_cast<std::size_t>(m_printLayoutPresetIndex)].layout);
+    auto* printLayoutItem = m_settingsMenu->Append(wxID_ANY, _("Print Layout..."));
+    Bind(wxEVT_MENU, &MainFrame::HandleDefaultPrintLayoutMenuItemClick, this, printLayoutItem->GetId());
 }
 
-void MainFrame::HandlePrintLayoutMenuItemClick(wxCommandEvent& event) {
-    const int index = event.GetId() - m_printLayoutMenuBaseId;
-    if (index < 0 || static_cast<std::size_t>(index) >= kPrintLayoutPresets.size()) {
-        return;
+void MainFrame::HandleDefaultPrintLayoutMenuItemClick(wxCommandEvent& event) {
+    (void)event;
+    const bool editorHadFocus = ContainsFocus(m_textEditorPanel);
+    PrintLayoutDialog layoutDialog(this, ToDialogLayout(rottools::LoadPrintLayoutSettings()),
+                                   PrintLayoutDialog::Mode::DefaultSettings);
+    if (layoutDialog.ShowModal() == wxID_OK) {
+        const PrintLayoutValues updatedLayout = layoutDialog.GetLayout();
+        rottools::SavePrintLayoutSettings(ToConfigLayout(updatedLayout));
+        m_textEditorPanel->SetPrintLayout(ToTextPrintLayout(updatedLayout));
     }
-    m_printLayoutPresetIndex = index;
-    m_textEditorPanel->SetPrintLayout(kPrintLayoutPresets[static_cast<std::size_t>(index)].layout);
+    if (editorHadFocus) {
+        m_textEditorPanel->FocusEditor();
+    }
 }
 
 void MainFrame::HandleFontMenuItemClick(wxCommandEvent& event) {

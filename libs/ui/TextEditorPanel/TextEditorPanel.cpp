@@ -285,6 +285,11 @@ const TextPrintLayout& TextEditorPanel::GetPrintLayout() const {
 }
 
 TextEditorPanel::PrintResult TextEditorPanel::Print(wxWindow* dialogParent, const wxString& documentTitle) {
+    return Print(dialogParent, documentTitle, m_printLayout);
+}
+
+TextEditorPanel::PrintResult TextEditorPanel::Print(wxWindow* dialogParent, const wxString& documentTitle,
+                                                    const TextPrintLayout& layout) {
     if (!m_printData) {
         m_printData = std::make_unique<wxPrintData>();
     }
@@ -296,11 +301,11 @@ TextEditorPanel::PrintResult TextEditorPanel::Print(wxWindow* dialogParent, cons
     printDialogData.SetMinPage(1);
 
     wxPageSetupDialogData pageSetupData(*m_printData);
-    pageSetupData.SetMarginTopLeft(wxPoint(m_printLayout.leftMarginMm, m_printLayout.topMarginMm));
-    pageSetupData.SetMarginBottomRight(wxPoint(m_printLayout.rightMarginMm, m_printLayout.bottomMarginMm));
+    pageSetupData.SetMarginTopLeft(wxPoint(layout.leftMarginMm, layout.topMarginMm));
+    pageSetupData.SetMarginBottomRight(wxPoint(layout.rightMarginMm, layout.bottomMarginMm));
 
     const wxString title = documentTitle.IsEmpty() ? wxString(_("Untitled")) : documentTitle;
-    TextPrintout printout(title, GetText(), GetEditorFont(), pageSetupData, m_printLayout);
+    TextPrintout printout(title, GetText(), GetEditorFont(), pageSetupData, layout);
     wxPrinter printer(&printDialogData);
     wxWindow* parent = dialogParent != nullptr ? dialogParent : this;
     if (!printer.Print(parent, &printout, true)) {

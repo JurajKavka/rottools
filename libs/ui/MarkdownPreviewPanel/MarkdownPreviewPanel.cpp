@@ -65,6 +65,7 @@ void MarkdownPreviewPanel::Render(MarkdownPreviewOptions options) {
         // for the pending result, but retain the load request's scroll behavior
         // and do not repaint the previous document as though it were current.
         m_options.injectStyle = std::move(options.injectStyle);
+        m_options.injectPrintStyle = std::move(options.injectPrintStyle);
         m_options.injectScript = std::move(options.injectScript);
         return;
     }
@@ -82,6 +83,12 @@ void MarkdownPreviewPanel::Print() {
     }
 }
 
+void MarkdownPreviewPanel::PrintWithStyle(const wxString& css) {
+    if (CanPrint()) {
+        WebViewPanel::PrintWithStyle("rottools-print-style", css);
+    }
+}
+
 bool MarkdownPreviewPanel::CanPrint() const {
     return m_hasCurrentParse && !m_parsePending && WebViewPanel::CanPrint();
 }
@@ -93,16 +100,22 @@ wxString MarkdownPreviewPanel::GetHtmlPage(const wxString& parsedMarkdownToHtml,
     wxString styleTag = options.injectStyle.IsEmpty()
                             ? wxString()
                             : wxString::FromUTF8(std::format("<style>{}</style>", options.injectStyle));
+    wxString printStyleTag = options.injectPrintStyle.IsEmpty()
+                                 ? wxString()
+                                 : wxString::FromUTF8(std::format("<style id=\"rottools-print-style\">{}</style>",
+                                                                  options.injectPrintStyle));
     wxString scriptTag =
         options.injectScript.IsEmpty()
             ? wxString()
             : wxString::FromUTF8(std::format("<script id=\"rotdown-theme-script\">{}</script>", options.injectScript));
 
-    wxString finalHtml = wxString::FromUTF8(std::format(R"(
+    wxString finalHtml =
+        wxString::FromUTF8(std::format(R"(
 <!DOCTYPE html>
   <html>
   <head>
     <meta charset="utf-8">
+    {}
     {}
     {}
     {}
@@ -111,7 +124,7 @@ wxString MarkdownPreviewPanel::GetHtmlPage(const wxString& parsedMarkdownToHtml,
     {}
   </body>
 </html>)",
-                                                        titleTag, styleTag, scriptTag, parsedMarkdownToHtml));
+                                       titleTag, styleTag, printStyleTag, scriptTag, parsedMarkdownToHtml));
     return finalHtml;
 }
 

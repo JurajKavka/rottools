@@ -58,8 +58,6 @@ class MainFrame : public MainFrameWx {
     wxWindowID m_themeMenuBaseId = wxID_ANY;
     // Index into cssThemes; the frame owns the theme, the preview panel does not
     int m_themeId = RotdownNotesMonoLight;
-    wxWindowID m_printLayoutMenuBaseId = wxID_ANY;
-    int m_printLayoutPresetIndex = 1;
     /**
      * Whether the status bar currently shows transient editor progress. A
      * matching preview completion may replace it with the document path, while
@@ -121,7 +119,7 @@ class MainFrame : public MainFrameWx {
     void HandleChooseDefaultFileBrowserDirectory(wxCommandEvent& event);
     void HandleResetDefaultFileBrowserDirectory(wxCommandEvent& event);
     void PopulatePrintLayoutMenu();
-    void HandlePrintLayoutMenuItemClick(wxCommandEvent& event);
+    void HandleDefaultPrintLayoutMenuItemClick(wxCommandEvent& event);
     void HandleCopyEnglishReviewPromptMenuItemClick(wxCommandEvent& event);
     void HandleUpdateCopyEnglishReviewPromptMenuItem(wxUpdateUIEvent& event);
     void HandleAboutMenuItemClick(wxCommandEvent& event);

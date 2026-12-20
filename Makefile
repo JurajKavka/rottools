@@ -8,9 +8,9 @@
         rotcsv rotcsv-all rotcsv-dev rotcsv-build rotcsv-rebuild \
         rotcsv-run rotcsv-run-fg rotcsv-package rotcsv-icons rotcsv-clean \
         run-filetree run-keyboardbindings run-flatbuttons run-headerpanel run-icons run-htmlsource run-texteditor run-scintillatexteditor \
-        run-textfilepreviewdialog \
+        run-textfilepreviewdialog run-printlayoutdialog \
         run-dirscan run-md2html run-helpers run-filemanager run-csvparser run-csveditor run-csvfilepreviewdialog run-syntaxhighlighter \
-        build-icons build-texteditor build-scintillatexteditor build-textfilepreviewdialog build-csveditor build-csvfilepreviewdialog \
+        build-icons build-texteditor build-scintillatexteditor build-textfilepreviewdialog build-printlayoutdialog build-csveditor build-csvfilepreviewdialog \
         build-webview build-filedrop \
         format check clean _demos
 
@@ -181,6 +181,12 @@ build-textfilepreviewdialog: _demos ## Build TextFilePreviewDialog smoke app
 
 run-textfilepreviewdialog: build-textfilepreviewdialog ## Run TextFilePreviewDialog smoke app
 	./build/libs/ui/TextFilePreviewDialog/rottools_ui_textfilepreviewdialog_app
+
+build-printlayoutdialog: _demos ## Build PrintLayoutDialog smoke app
+	cmake --build build --target rottools_ui_printlayoutdialog_app
+
+run-printlayoutdialog: build-printlayoutdialog ## Run PrintLayoutDialog smoke app
+	./build/libs/ui/PrintLayoutDialog/rottools_ui_printlayoutdialog_app
 
 run-dirscan: _demos    ## DirectoryScanner       (rottools::dirscan)
 	cmake --build build --target rottools_dirscan_app

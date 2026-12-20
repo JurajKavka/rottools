@@ -15,7 +15,6 @@
 #include <wx/utils.h>
 
 #include <algorithm>
-#include <array>
 #include <cstddef>
 #include <format>
 #include <functional>
@@ -32,6 +31,7 @@
 #include "FileDropTarget.h"
 #include "HelperFunctions.h"
 #include "HtmlSourcePanel.h"
+#include "PrintLayoutDialog.h"
 #include "SyntaxHighlighter.h"
 #include "TextFilePreviewDialog.h"
 #include "version.h"
@@ -44,43 +44,25 @@ constexpr std::size_t kMaximumSearchSeedLength = 150;
 constexpr std::size_t kMaximumReferenceBytes = 50 * 1024 * 1024;
 constexpr int kFindDialogMarginDip = 12;
 
-struct MarkdownPrintLayout {
-    int topBottomPageMarginMm = 20;
-    int leftRightPageMarginMm = 16;
-    int horizontalPaddingMm = 6;
-    int maxWidthRem = 46;
-    int fontSizePt = 10;
-    const char* lineHeight = "1.55";
-};
+PrintLayoutValues ToDialogLayout(const rottools::PrintLayoutSettings& settings) {
+    return {
+        .fontSizePt = settings.fontSizePt,
+        .topMarginMm = settings.topMarginMm,
+        .bottomMarginMm = settings.bottomMarginMm,
+        .leftMarginMm = settings.leftMarginMm,
+        .rightMarginMm = settings.rightMarginMm,
+    };
+}
 
-struct PrintLayoutPreset {
-    const char* label = "";
-    MarkdownPrintLayout layout{};
-};
-
-constexpr std::array<PrintLayoutPreset, 3> kPrintLayoutPresets = {{
-    {"Compact (9 pt)",
-     {.topBottomPageMarginMm = 15,
-      .leftRightPageMarginMm = 13,
-      .horizontalPaddingMm = 5,
-      .maxWidthRem = 55,
-      .fontSizePt = 9,
-      .lineHeight = "1.45"}},
-    {"Standard (10 pt)",
-     {.topBottomPageMarginMm = 20,
-      .leftRightPageMarginMm = 16,
-      .horizontalPaddingMm = 6,
-      .maxWidthRem = 46,
-      .fontSizePt = 10,
-      .lineHeight = "1.55"}},
-    {"Comfortable (11 pt)",
-     {.topBottomPageMarginMm = 24,
-      .leftRightPageMarginMm = 20,
-      .horizontalPaddingMm = 8,
-      .maxWidthRem = 39,
-      .fontSizePt = 11,
-      .lineHeight = "1.65"}},
-}};
+rottools::PrintLayoutSettings ToConfigLayout(const PrintLayoutValues& layout) {
+    return {
+        .fontSizePt = layout.fontSizePt,
+        .topMarginMm = layout.topMarginMm,
+        .bottomMarginMm = layout.bottomMarginMm,
+        .leftMarginMm = layout.leftMarginMm,
+        .rightMarginMm = layout.rightMarginMm,
+    };
+}
 
 constexpr auto kPrintPreviewBaseCss = R"CSS(
 @media print {
@@ -133,11 +115,17 @@ constexpr auto kPrintPreviewBaseCss = R"CSS(
 }
 )CSS";
 
-wxString BuildPrintPreviewCss(const MarkdownPrintLayout& layout) {
+wxString BuildPrintPreviewCss(const PrintLayoutValues& layout) {
+    const char* lineHeight = layout.fontSizePt <= 8
+                                 ? "1.45"
+                                 : (layout.fontSizePt == 9 ? "1.5" : (layout.fontSizePt == 10 ? "1.55" : "1.65"));
+    const int contentWidthMm = std::clamp(210 - layout.leftMarginMm - layout.rightMarginMm, 70, 195);
+    const int leftPaddingMm = std::clamp(layout.leftMarginMm / 4, 0, 10);
+    const int rightPaddingMm = std::clamp(layout.rightMarginMm / 4, 0, 10);
     const std::string dynamicLayoutCss = std::format(
         R"CSS(
 @page {{
-    margin: {}mm {}mm;
+    margin: {}mm {}mm {}mm {}mm;
 }}
 @media print {{
     :root {{
@@ -164,15 +152,15 @@ wxString BuildPrintPreviewCss(const MarkdownPrintLayout& layout) {
         font-size: {}pt;
     }}
     body {{
-        max-width: calc({}rem + {}mm);
-        padding: 0 {}mm;
+        max-width: calc({}mm + {}mm);
+        padding: 0 {}mm 0 {}mm;
         margin: 0 auto;
         background: #fff;
     }}
 }}
 )CSS",
-        layout.topBottomPageMarginMm, layout.leftRightPageMarginMm, layout.lineHeight, layout.fontSizePt,
-        layout.maxWidthRem, 2 * layout.horizontalPaddingMm, layout.horizontalPaddingMm);
+        layout.topMarginMm, layout.rightMarginMm, layout.bottomMarginMm, layout.leftMarginMm, lineHeight,
+        layout.fontSizePt, contentWidthMm, leftPaddingMm + rightPaddingMm, rightPaddingMm, leftPaddingMm);
 
     return wxString::FromUTF8(kPrintPreviewBaseCss) + wxString::FromUTF8(dynamicLayoutCss);
 }
@@ -410,9 +398,17 @@ void MainFrame::HandleSaveAsMenuItemClick(wxCommandEvent& event) {
 
 void MainFrame::HandlePrintMenuItemClick(wxCommandEvent& event) {
     (void)event;
-    if (m_markdownPreviewPanel != nullptr && m_markdownPreviewPanel->CanPrint()) {
-        m_markdownPreviewPanel->Print();
+    if (m_markdownPreviewPanel == nullptr || !m_markdownPreviewPanel->CanPrint()) {
+        return;
     }
+
+    const PrintLayoutValues defaultLayout = ToDialogLayout(rottools::LoadPrintLayoutSettings());
+    PrintLayoutDialog layoutDialog(this, defaultLayout, PrintLayoutDialog::Mode::PrintOnce);
+    if (layoutDialog.ShowModal() != wxID_OK) {
+        return;
+    }
+
+    m_markdownPreviewPanel->PrintWithStyle(BuildPrintPreviewCss(layoutDialog.GetLayout()));
 }
 
 void MainFrame::HandleUpdatePrintMenuItem(wxUpdateUIEvent& event) {
@@ -775,24 +771,19 @@ void MainFrame::HandleResetDefaultFileBrowserDirectory(wxCommandEvent& event) {
 }
 
 void MainFrame::PopulatePrintLayoutMenu() {
-    auto* printMenu = new wxMenu;
-    m_printLayoutMenuBaseId = wxWindow::NewControlId(static_cast<int>(kPrintLayoutPresets.size()));
-    for (std::size_t index = 0; index < kPrintLayoutPresets.size(); ++index) {
-        printMenu->AppendRadioItem(m_printLayoutMenuBaseId + static_cast<int>(index),
-                                   wxGetTranslation(kPrintLayoutPresets[index].label));
-    }
-    printMenu->Check(m_printLayoutMenuBaseId + m_printLayoutPresetIndex, true);
-    m_settingsMenu->AppendSubMenu(printMenu, _("Print Layout"));
-    Bind(wxEVT_MENU, &MainFrame::HandlePrintLayoutMenuItemClick, this, m_printLayoutMenuBaseId,
-         m_printLayoutMenuBaseId + static_cast<int>(kPrintLayoutPresets.size()) - 1);
+    auto* printLayoutItem = m_settingsMenu->Append(wxID_ANY, _("Print Layout..."));
+    Bind(wxEVT_MENU, &MainFrame::HandleDefaultPrintLayoutMenuItemClick, this, printLayoutItem->GetId());
 }
 
-void MainFrame::HandlePrintLayoutMenuItemClick(wxCommandEvent& event) {
-    const int index = event.GetId() - m_printLayoutMenuBaseId;
-    if (index < 0 || static_cast<std::size_t>(index) >= kPrintLayoutPresets.size()) {
+void MainFrame::HandleDefaultPrintLayoutMenuItemClick(wxCommandEvent& event) {
+    (void)event;
+    PrintLayoutDialog layoutDialog(this, ToDialogLayout(rottools::LoadPrintLayoutSettings()),
+                                   PrintLayoutDialog::Mode::DefaultSettings);
+    if (layoutDialog.ShowModal() != wxID_OK) {
         return;
     }
-    m_printLayoutPresetIndex = index;
+
+    rottools::SavePrintLayoutSettings(ToConfigLayout(layoutDialog.GetLayout()));
     if (m_markdownPreviewPanel != nullptr) {
         m_markdownPreviewPanel->Render(GetPreviewOptions(ScrollBehavior::KeepPosition));
     }
@@ -950,9 +941,9 @@ void MainFrame::HandleThemeMenuItemClick(wxCommandEvent& event) {
 }
 
 MarkdownPreviewOptions MainFrame::GetPreviewOptions(ScrollBehavior scrollBehavior) const {
-    const MarkdownPrintLayout& printLayout =
-        kPrintLayoutPresets[static_cast<std::size_t>(m_printLayoutPresetIndex)].layout;
-    return {.injectStyle = wxString::FromUTF8(cssThemes[m_themeId].css) + BuildPrintPreviewCss(printLayout),
+    const PrintLayoutValues printLayout = ToDialogLayout(rottools::LoadPrintLayoutSettings());
+    return {.injectStyle = wxString::FromUTF8(cssThemes[m_themeId].css),
+            .injectPrintStyle = BuildPrintPreviewCss(printLayout),
             .injectScript = cssThemes[m_themeId].script,
             .scrollBehavior = scrollBehavior};
 }

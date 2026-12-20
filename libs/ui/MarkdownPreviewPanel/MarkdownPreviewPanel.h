@@ -9,6 +9,8 @@
 struct MarkdownPreviewOptions {
     /// Bare CSS, without a <style> tag: the panel wraps it in one. Empty renders the page unstyled.
     wxString injectStyle;
+    /// Optional bare print CSS placed in its own <style id="rottools-print-style"> element.
+    wxString injectPrintStyle;
     /// Bare JavaScript, without a <script> tag: the panel wraps it in one. Empty injects no script.
     wxString injectScript;
     /// KeepPosition holds the scroll when re-rendering the same document (a
@@ -111,6 +113,13 @@ class MarkdownPreviewPanel : public WebViewPanel {
      * Does nothing when no document has finished rendering.
      */
     void Print();
+
+    /**
+     * @brief Updates the document's print stylesheet for this print job, then opens the native print dialog.
+     *
+     * Does nothing when no document has finished rendering.
+     */
+    void PrintWithStyle(const wxString& css);
 
     /**
      * @brief Returns true when a rendered document is available to print.

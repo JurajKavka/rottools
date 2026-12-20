@@ -16,6 +16,7 @@ target_link_libraries(rotreader PRIVATE
     rottools::ui_htmlsource
     rottools::ui_textfilepreviewdialog
     rottools::ui_csvfilepreviewdialog
+    rottools::ui_printlayoutdialog
     rottools::ui_markdowneditor
     rottools::ui_filetree
     rottools::ui_filedrop

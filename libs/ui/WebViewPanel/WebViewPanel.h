@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstdint>
+
 #include "HelperFunctions.h"
 #include "WebViewPanelWx.h"
 
@@ -14,9 +16,12 @@ class wxWebViewEvent;
 class WebViewPanel : public WebViewPanelWx {
    private:
     wxWebView* m_webView = nullptr;
+    std::uintptr_t m_nextPrintToken = 1;
+    std::uintptr_t m_pendingPrintToken = 0;
 
     void HandleWebViewLeftDown(wxMouseEvent& event);
     void HandleWebViewNavigation(wxWebViewEvent& event);
+    void HandleWebViewScriptResult(wxWebViewEvent& event);
 
    public:
     explicit WebViewPanel(wxWindow* parent);
@@ -24,6 +29,11 @@ class WebViewPanel : public WebViewPanelWx {
     void Copy();
     [[nodiscard]] bool CanCopy() const;
     void Print();
+    /**
+     * Updates (or inserts) the named <style> element in the active document,
+     * then opens the native print dialog once the script finishes.
+     */
+    void PrintWithStyle(const wxString& styleElementId, const wxString& css);
     [[nodiscard]] bool CanPrint() const;
     [[nodiscard]] wxString GetSelectedText() const;
     void FocusContent();

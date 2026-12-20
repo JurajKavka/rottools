@@ -65,5 +65,7 @@ class TextEditorPanel : public TextEditorPanelWx {
     void SetPrintLayout(const TextPrintLayout& layout);
     [[nodiscard]] const TextPrintLayout& GetPrintLayout() const;
     [[nodiscard]] PrintResult Print(wxWindow* dialogParent, const wxString& documentTitle);
+    [[nodiscard]] PrintResult Print(wxWindow* dialogParent, const wxString& documentTitle,
+                                    const TextPrintLayout& layout);
     void FocusEditor();
 };
