@@ -13,4 +13,6 @@ The full project instructions live in AGENTS.md — read it.
 - **Never configure, build, run, or package without explicit approval for the exact command.**
   Use the app-specific Make targets documented in `AGENTS.md`; do not infer direct CMake commands.
 - **Never modify `*.fbp` files or the generated `*Wx.h` / `*Wx.cpp` files.**
+- **Never hand-edit `apps/rotreader/CssThemes.h`** — it is generated from the separate `rotdown`
+  project; make theme changes there and regenerate the header.
 - Event/callback handlers are named `Handle*`, never `On*`.
