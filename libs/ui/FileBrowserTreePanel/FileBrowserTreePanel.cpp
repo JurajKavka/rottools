@@ -579,6 +579,9 @@ void FileBrowserTreePanel::SetClipboardPaths(const std::vector<DeletePrompt>& pa
 }
 
 bool FileBrowserTreePanel::IsItemCut(const wxDataViewItem& item) const {
+    if (!item.IsOk() || m_dataViewTreeCtrl1->GetItemText(item) == "..") {
+        return false;
+    }
     const auto clipboard = FileManagerClipboard::GetFiles();
     if (!clipboard || clipboard->operation != FileManagerClipboard::Operation::Cut) {
         return false;
@@ -612,10 +615,7 @@ void FileBrowserTreePanel::Copy() {
 }
 
 void FileBrowserTreePanel::Paste() {
-    wxDataViewItemArray selections;
-    m_dataViewTreeCtrl1->GetSelections(selections);
-    const wxFileName path = selections.size() == 1 ? ResolveItemPath(selections[0]) : wxFileName{};
-    PastePaths(PasteDestination(path));
+    PastePaths(m_currentPath);
 }
 
 void FileBrowserTreePanel::HandleCutCommand(wxCommandEvent& event) {
@@ -652,8 +652,9 @@ void FileBrowserTreePanel::HandleUpdatePasteCommand(wxUpdateUIEvent& event) {
     event.Enable(CanPaste());
 }
 
-wxFileName FileBrowserTreePanel::PasteDestination(const wxFileName& path) const {
-    if (path.IsOk() && !path.FileExists() && path.DirExists()) {
+wxFileName FileBrowserTreePanel::PasteDestination(const wxDataViewItem& row, const wxFileName& path) const {
+    if (row.IsOk() && m_dataViewTreeCtrl1->GetItemText(row) != ".." && path.IsOk() && !path.FileExists() &&
+        path.DirExists()) {
         return path;
     }
     return m_currentPath;
@@ -1198,7 +1199,7 @@ void FileBrowserTreePanel::ShowBrowserContextMenu(const wxDataViewItem& row, con
         }
     }
     const int pasteId = menu.Append(wxID_ANY, wxGetStockLabel(wxID_PASTE, stockLabelFlags))->GetId();
-    const wxFileName destination = PasteDestination(path);
+    const wxFileName destination = PasteDestination(row, path);
     menu.Enable(pasteId, destination.IsOk() && destination.DirExists() && FileManagerClipboard::HasFiles());
     menu.AppendSeparator();
 

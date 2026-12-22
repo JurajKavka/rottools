@@ -211,7 +211,7 @@ class FileBrowserTreePanel : public FileBrowserTreePanelWx {
     void CopyPath(const wxFileName& path);
     void SetClipboardPaths(const std::vector<DeletePrompt>& paths, FileManagerClipboard::Operation operation);
     void PastePaths(const wxFileName& destination);
-    [[nodiscard]] wxFileName PasteDestination(const wxFileName& path) const;
+    [[nodiscard]] wxFileName PasteDestination(const wxDataViewItem& row, const wxFileName& path) const;
     void BeginCreateFile();
     void DiscardPendingNewFileItem();
     void CreateFolder();
