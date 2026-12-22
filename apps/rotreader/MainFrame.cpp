@@ -908,8 +908,7 @@ void MainFrame::HandleFileTreeBrowserCloseRequested() {
 }
 
 std::optional<wxString> MainFrame::HandleFileTreeBrowserSelectFileName(const std::optional<wxString>& previousName) {
-    wxTextEntryDialog dialog(this, _("Name for the new file:"), _("New File"),
-                             previousName.value_or(_("Untitled.md")));
+    wxTextEntryDialog dialog(this, _("Name for the new file:"), _("New File"), previousName.value_or(_("Untitled.md")));
     if (dialog.ShowModal() != wxID_OK) {
         return std::nullopt;
     }
