@@ -152,6 +152,7 @@ MainFrame::MainFrame(wxWindow* parent, const wxFileName& initialDirectory) : Mai
          .onDirectoryChanged = std::bind_front(&MainFrame::HandleFileTreeBrowserDirectoryChanged, this),
          .onHomeRequested = std::bind_front(&MainFrame::HandleFileTreeBrowserHomeRequested, this),
          .onCloseRequested = std::bind_front(&MainFrame::HandleFileTreeBrowserCloseRequested, this),
+         .selectNewFileName = std::bind_front(&MainFrame::HandleFileTreeBrowserSelectFileName, this),
          .onCreateFileError = std::bind_front(&MainFrame::HandleFileTreeBrowserCreateFileError, this),
          .selectNewFolderName = std::bind_front(&MainFrame::HandleFileTreeBrowserSelectFolderName, this),
          .onCreateFolderError = std::bind_front(&MainFrame::HandleFileTreeBrowserCreateFolderError, this),
@@ -904,6 +905,15 @@ void MainFrame::HandleFileTreeBrowserHomeRequested() {
 
 void MainFrame::HandleFileTreeBrowserCloseRequested() {
     HideFileBrowser();
+}
+
+std::optional<wxString> MainFrame::HandleFileTreeBrowserSelectFileName(const std::optional<wxString>& previousName) {
+    wxTextEntryDialog dialog(this, _("Name for the new file:"), _("New File"),
+                             previousName.value_or(_("Untitled.md")));
+    if (dialog.ShowModal() != wxID_OK) {
+        return std::nullopt;
+    }
+    return dialog.GetValue();
 }
 
 void MainFrame::HandleFileTreeBrowserCreateFileError(const FileBrowserTreePanel::CreateFileError& error) {

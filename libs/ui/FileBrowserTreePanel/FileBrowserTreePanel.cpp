@@ -85,7 +85,6 @@ FileBrowserTreePanel::FileBrowserTreePanel(wxWindow* parent, Callbacks callbacks
     m_dataViewTreeCtrl1->AssociateModel(fileBrowserTreeStore.get());
 
     Bind(wxEVT_DIRECTORY_SCAN_COMPLETE, &FileBrowserTreePanel::HandleDirectoryScanComplete, this);
-    Bind(wxEVT_IDLE, &FileBrowserTreePanel::HandleIdle, this);
     m_dataViewTreeCtrl1->Bind(wxEVT_DATAVIEW_ITEM_ACTIVATED, &FileBrowserTreePanel::HandleItemActivated, this);
     m_dataViewTreeCtrl1->Bind(wxEVT_DATAVIEW_ITEM_CONTEXT_MENU, &FileBrowserTreePanel::HandleItemContextMenu, this);
     m_dataViewTreeCtrl1->Bind(wxEVT_DATAVIEW_ITEM_START_EDITING, &FileBrowserTreePanel::HandleItemStartEditing, this);
@@ -143,56 +142,11 @@ wxDataViewItem FileBrowserTreePanel::FindChildByText(const wxString& text) const
     int count = m_dataViewTreeCtrl1->GetChildCount(root);
     for (int i = 0; i < count; ++i) {
         wxDataViewItem child = m_dataViewTreeCtrl1->GetNthChild(root, i);
-        if (child.IsOk() && child != m_pendingNewFileItem && m_dataViewTreeCtrl1->GetItemText(child) == text) {
+        if (child.IsOk() && m_dataViewTreeCtrl1->GetItemText(child) == text) {
             return child;
         }
     }
     return wxDataViewItem();
-}
-
-int FileBrowserTreePanel::FindLastDirectoryIndex() const {
-    const wxDataViewItem root;
-    const int count = m_dataViewTreeCtrl1->GetChildCount(root);
-    int lastDirectoryIndex = -1;
-    for (int i = 0; i < count; ++i) {
-        const wxDataViewItem child = m_dataViewTreeCtrl1->GetNthChild(root, i);
-        const wxString text = m_dataViewTreeCtrl1->GetItemText(child);
-        if (text != "..") {
-            wxFileName directoryPath = m_currentPath;
-            directoryPath.AppendDir(text);
-            if (!directoryPath.DirExists()) {
-                break;
-            }
-        }
-        lastDirectoryIndex = i;
-    }
-    return lastDirectoryIndex;
-}
-
-void FileBrowserTreePanel::ScrollToIndex(int index) {
-    const wxDataViewItem root;
-    const int count = m_dataViewTreeCtrl1->GetChildCount(root);
-    if (index < 0 || index >= count) {
-        return;
-    }
-
-    const wxDataViewItem item = m_dataViewTreeCtrl1->GetNthChild(root, index);
-    if (!item.IsOk()) {
-        return;
-    }
-
-    wxDataViewColumn* column = m_dataViewTreeCtrl1->GetColumn(0);
-    // Ensure a few rows below the target are visible first so scrolling down
-    // does not leave the item flush against the bottom edge.
-    constexpr int kBottomOffsetRows = 3;
-    const int offsetIndex = std::min(index + kBottomOffsetRows, count - 1);
-    if (offsetIndex > index) {
-        const wxDataViewItem offsetItem = m_dataViewTreeCtrl1->GetNthChild(root, offsetIndex);
-        if (offsetItem.IsOk()) {
-            m_dataViewTreeCtrl1->EnsureVisible(offsetItem, column);
-        }
-    }
-    m_dataViewTreeCtrl1->EnsureVisible(item, column);
 }
 
 bool FileBrowserTreePanel::HasFindFocus() const {
@@ -229,7 +183,7 @@ bool FileBrowserTreePanel::FindName(const wxString& text, const TextSearchOption
         }
         const wxDataViewItem item = m_dataViewTreeCtrl1->GetNthChild(root, index);
         const wxString name = m_dataViewTreeCtrl1->GetItemText(item);
-        if (item != m_pendingNewFileItem && name != ".." && FindTextMatch(name, text, matchOptions).has_value()) {
+        if (name != ".." && FindTextMatch(name, text, matchOptions).has_value()) {
             SelectSearchMatch(item);
             return true;
         }
@@ -254,8 +208,6 @@ void FileBrowserTreePanel::SelectSearchMatch(const wxDataViewItem& item) {
 void FileBrowserTreePanel::UpdateTree(const std::vector<FileEntry>& entries) {
     auto sortedData = DirectoryScanner::SortEntries(entries);
 
-    ++m_treeGeneration;
-    m_pendingNewFileItem = wxDataViewItem();
     m_dataViewTreeCtrl1->DeleteAllItems();
 
     wxDataViewItem root;
@@ -336,14 +288,11 @@ void FileBrowserTreePanel::ListDirectory(const wxFileName& directory, ScrollBeha
     if (!m_requestedSelection && sameDirectory && IsSameFilePath(m_listedDirectory, directory)) {
         wxDataViewItemArray selections;
         m_dataViewTreeCtrl1->GetSelections(selections);
-        for (const wxDataViewItem& item : selections) {
-            if (item != m_pendingNewFileItem) {
-                m_savedSelectionTexts.push_back(m_dataViewTreeCtrl1->GetItemText(item));
-            }
-        }
+        std::transform(selections.begin(), selections.end(), std::back_inserter(m_savedSelectionTexts),
+                       [this](const wxDataViewItem& item) { return m_dataViewTreeCtrl1->GetItemText(item); });
         if (m_scrollBehavior == ScrollBehavior::KeepPosition) {
             const wxDataViewItem topItem = m_dataViewTreeCtrl1->GetTopItem();
-            if (topItem.IsOk() && topItem != m_pendingNewFileItem) {
+            if (topItem.IsOk()) {
                 m_savedTopItemText = m_dataViewTreeCtrl1->GetItemText(topItem);
             }
         }
@@ -505,7 +454,7 @@ void FileBrowserTreePanel::HandleUpdateOpenMenuItem(wxUpdateUIEvent& event) {
 }
 
 wxFileName FileBrowserTreePanel::ResolveItemPath(const wxDataViewItem& item) const {
-    if (!item.IsOk() || item == m_pendingNewFileItem || !m_currentPath.IsOk()) {
+    if (!item.IsOk() || !m_currentPath.IsOk()) {
         return {};
     }
 
@@ -733,49 +682,33 @@ void FileBrowserTreePanel::PastePaths(const wxFileName& destination) {
     }
 }
 
-void FileBrowserTreePanel::BeginCreateFile() {
-    if (!m_currentPath.IsOk() || !m_currentPath.DirExists() || !IsSameFilePath(m_listedDirectory, m_currentPath)) {
+void FileBrowserTreePanel::CreateFile() {
+    if (!m_callbacks.selectNewFileName) {
         return;
     }
 
-    DiscardPendingNewFileItem();
-    m_dataViewTreeCtrl1->SetFocus();
-
-    const wxDataViewItem root;
-    const int count = m_dataViewTreeCtrl1->GetChildCount(root);
-    const int insertIndex = FindLastDirectoryIndex() + 1;
-
-    // wxDataViewTreeStore::InsertItem inserts immediately before its reference item.
-    wxDataViewItem item;
-    if (insertIndex < count) {
-        item = m_dataViewTreeCtrl1->InsertItem(root, m_dataViewTreeCtrl1->GetNthChild(root, insertIndex), wxEmptyString,
-                                               kDefaultFileIconIndex);
-    } else {
-        item = m_dataViewTreeCtrl1->AppendItem(root, wxEmptyString, kDefaultFileIconIndex);
-    }
-    if (!item.IsOk()) {
-        return;
-    }
-
-    m_pendingNewFileItem = item;
-    SelectSearchMatch(item);
-    ScrollToIndex(insertIndex);
-    m_dataViewTreeCtrl1->EditItem(item, m_dataViewTreeCtrl1->GetColumn(0));
-    if (IsMacOsPlatform()) {
-        const bool started = wxWindow::FindFocus() == nullptr;
-        SetNameEditing(started);
-        if (!started) {
-            DiscardPendingNewFileItem();
+    const wxFileName parent = m_currentPath;
+    std::optional<wxString> previousName;
+    while (true) {
+        const std::optional<wxString> name = m_callbacks.selectNewFileName(previousName);
+        if (!name) {
+            return;
         }
-    }
-}
+        previousName = name;
+        const auto result =
+            FileManagerBackend::CreateTextFile(ToFilesystemPath(parent.GetFullPath()), ToFilesystemPath(*name));
+        if (result.Succeeded()) {
+            if (IsShowingDir(parent)) {
+                ReloadCurrentDir();
+            }
+            return;
+        }
 
-void FileBrowserTreePanel::DiscardPendingNewFileItem() {
-    if (!m_pendingNewFileItem.IsOk()) {
-        return;
+        if (!m_callbacks.onCreateFileError) {
+            return;
+        }
+        m_callbacks.onCreateFileError({*name, result.error});
     }
-    const wxDataViewItem item = std::exchange(m_pendingNewFileItem, wxDataViewItem());
-    m_dataViewTreeCtrl1->DeleteItem(item);
 }
 
 void FileBrowserTreePanel::CreateFolder() {
@@ -808,7 +741,7 @@ void FileBrowserTreePanel::CreateFolder() {
 }
 
 bool FileBrowserTreePanel::CanRenameItem(const wxDataViewItem& item) const {
-    return item.IsOk() && item != m_pendingNewFileItem && IsSameFilePath(m_listedDirectory, m_currentPath) &&
+    return item.IsOk() && IsSameFilePath(m_listedDirectory, m_currentPath) &&
            m_dataViewTreeCtrl1->GetItemText(item) != "..";
 }
 
@@ -849,25 +782,10 @@ void FileBrowserTreePanel::HandleRenameCommand(wxCommandEvent& event) {
     }
 }
 
-void FileBrowserTreePanel::HandleIdle(wxIdleEvent& event) {
-    if (IsMacOsPlatform() && m_pendingNewFileItem.IsOk() && !IsEditingName()) {
-        SetNameEditing(false);
-        DiscardPendingNewFileItem();
-    }
-    event.Skip();
-}
-
 void FileBrowserTreePanel::HandleTreeFocus(wxFocusEvent& event) {
     m_keyboardBindings.ResetTypeAhead();
     // An unchanged wxOSX edit can return focus without an editing-done event.
     SetNameEditing(false);
-    if (IsMacOsPlatform() && m_pendingNewFileItem.IsOk()) {
-        CallAfter([this, generation = m_treeGeneration] {
-            if (generation == m_treeGeneration && !IsEditingName()) {
-                DiscardPendingNewFileItem();
-            }
-        });
-    }
     event.Skip();
 }
 
@@ -891,7 +809,7 @@ void FileBrowserTreePanel::HandleTreeChar(wxKeyEvent& event) {
     for (int i = 0; i < count; ++i) {
         const wxDataViewItem item = m_dataViewTreeCtrl1->GetNthChild(root, i);
         const wxString name = m_dataViewTreeCtrl1->GetItemText(item);
-        if (item == m_pendingNewFileItem || name == ".." || name.Left(prefix->length()).CmpNoCase(*prefix) != 0) {
+        if (name == ".." || name.Left(prefix->length()).CmpNoCase(*prefix) != 0) {
             continue;
         }
 
@@ -901,11 +819,7 @@ void FileBrowserTreePanel::HandleTreeChar(wxKeyEvent& event) {
 }
 
 void FileBrowserTreePanel::HandleItemStartEditing(wxDataViewEvent& event) {
-    const wxDataViewItem item = event.GetItem();
-    const bool canEdit = item == m_pendingNewFileItem
-                             ? (item.IsOk() && IsSameFilePath(m_listedDirectory, m_currentPath))
-                             : CanRenameItem(item);
-    if (!canEdit || m_dataViewTreeCtrl1->GetSelectedItemsCount() != 1) {
+    if (!CanRenameItem(event.GetItem()) || m_dataViewTreeCtrl1->GetSelectedItemsCount() != 1) {
         event.Veto();
         return;
     }
@@ -914,27 +828,10 @@ void FileBrowserTreePanel::HandleItemStartEditing(wxDataViewEvent& event) {
 
 void FileBrowserTreePanel::HandleItemEditingDone(wxDataViewEvent& event) {
     SetNameEditing(false);
-    if (m_pendingNewFileItem.IsOk()) {
-        CallAfter([this, generation = m_treeGeneration] {
-            if (generation == m_treeGeneration) {
-                DiscardPendingNewFileItem();
-            }
-        });
-    }
     event.Skip();
 }
 
 void FileBrowserTreePanel::HandleNameEdited(const wxDataViewItem& item, const wxString& newName) {
-    if (!IsSameFilePath(m_listedDirectory, m_currentPath)) {
-        return;
-    }
-    if (item == m_pendingNewFileItem) {
-        const wxDataViewItem pendingItem = std::exchange(m_pendingNewFileItem, wxDataViewItem());
-        CallAfter([this, directory = m_listedDirectory, generation = m_treeGeneration, pendingItem, newName] {
-            HandleCreateFile(directory, generation, pendingItem, newName);
-        });
-        return;
-    }
     if (!CanRenameItem(item) || m_dataViewTreeCtrl1->GetItemText(item) == newName) {
         return;
     }
@@ -947,37 +844,6 @@ void FileBrowserTreePanel::HandleNameEdited(const wxDataViewItem& item, const wx
 
     // Let the native editor finish before showing a dialog or updating rows.
     CallAfter([this, directory = m_listedDirectory, source, newName] { HandleRename(directory, source, newName); });
-}
-
-void FileBrowserTreePanel::HandleCreateFile(const wxFileName& directory, std::uint64_t generation,
-                                            const wxDataViewItem& pendingItem, const wxString& newName) {
-    if (newName.IsEmpty()) {
-        if (generation == m_treeGeneration && pendingItem.IsOk()) {
-            m_dataViewTreeCtrl1->DeleteItem(pendingItem);
-        }
-        return;
-    }
-
-    const auto result =
-        FileManagerBackend::CreateTextFile(ToFilesystemPath(directory.GetFullPath()), ToFilesystemPath(newName));
-    if (!result.Succeeded()) {
-        if (generation == m_treeGeneration && pendingItem.IsOk()) {
-            m_dataViewTreeCtrl1->DeleteItem(pendingItem);
-        }
-        if (m_callbacks.onCreateFileError) {
-            m_callbacks.onCreateFileError({newName, result.error});
-        }
-        return;
-    }
-
-    if (IsShowingDir(directory)) {
-        if (generation == m_treeGeneration && pendingItem.IsOk() && IsSameFilePath(m_listedDirectory, directory)) {
-            m_dataViewTreeCtrl1->SetItemText(pendingItem, newName);
-        }
-        ListDirectory(m_currentPath, ScrollBehavior::ResetToTop, RequestedSelection{.name = newName});
-    } else if (generation == m_treeGeneration && pendingItem.IsOk()) {
-        m_dataViewTreeCtrl1->DeleteItem(pendingItem);
-    }
 }
 
 void FileBrowserTreePanel::HandleRename(const wxFileName& directory, const MovePrompt& source,
@@ -1166,8 +1032,7 @@ void FileBrowserTreePanel::ShowBrowserContextMenu(const wxDataViewItem& row, con
     const int copyCurrentFolderPathId = menu.Append(wxID_ANY, _("Copy Current Folder Path"))->GetId();
     menu.Enable(copyCurrentFolderPathId, canCopyCurrentFolderPath);
     const int newFileId = menu.Append(wxID_ANY, _("New File"))->GetId();
-    menu.Enable(newFileId,
-                m_currentPath.IsOk() && m_currentPath.DirExists() && IsSameFilePath(m_listedDirectory, m_currentPath));
+    menu.Enable(newFileId, m_callbacks.selectNewFileName && m_currentPath.IsOk() && m_currentPath.DirExists());
     const int newFolderId = menu.Append(wxID_ANY, _("New Folder"))->GetId();
     menu.Enable(newFolderId, m_callbacks.selectNewFolderName && m_currentPath.IsOk() && m_currentPath.DirExists());
     menu.AppendSeparator();
@@ -1246,9 +1111,8 @@ void FileBrowserTreePanel::ShowBrowserContextMenu(const wxDataViewItem& row, con
         MoveToTrash(deletePaths);
     } else if (permanentDeleteId != wxID_NONE && selection == permanentDeleteId) {
         PermanentlyDelete(deletePaths);
-    } else if (selection == newFileId && IsSameFilePath(m_listedDirectory, directory) &&
-               IsSameFilePath(m_currentPath, directory)) {
-        BeginCreateFile();
+    } else if (selection == newFileId) {
+        CreateFile();
     } else if (selection == newFolderId) {
         CreateFolder();
     } else if (selection == homeId && m_callbacks.onHomeRequested) {

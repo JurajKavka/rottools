@@ -14,7 +14,8 @@ class FileBrowserTreePanelFrame : public wxFrame {
     FileBrowserTreePanelFrame()
         : wxFrame(nullptr, wxID_ANY, "Test: File Browser", wxDefaultPosition, wxSize(400, 600)) {
         auto* treePanel = new FileBrowserTreePanel(
-            this, {.onCreateFileError = std::bind_front(&FileBrowserTreePanelFrame::HandleCreateFileError, this),
+            this, {.selectNewFileName = std::bind_front(&FileBrowserTreePanelFrame::HandleSelectNewFileName, this),
+                   .onCreateFileError = std::bind_front(&FileBrowserTreePanelFrame::HandleCreateFileError, this),
                    .selectNewFolderName = std::bind_front(&FileBrowserTreePanelFrame::HandleSelectNewFolderName, this),
                    .onCreateFolderError = std::bind_front(&FileBrowserTreePanelFrame::HandleCreateFolderError, this),
                    .onConfirmMoveToTrash = std::bind_front(&FileBrowserTreePanelFrame::HandleConfirmMoveToTrash, this),
@@ -36,6 +37,15 @@ class FileBrowserTreePanelFrame : public wxFrame {
     }
 
    private:
+    std::optional<wxString> HandleSelectNewFileName(const std::optional<wxString>& previousName) {
+        wxTextEntryDialog dialog(this, _("Name for the new file:"), _("New File"),
+                                 previousName.value_or(_("New File.txt")));
+        if (dialog.ShowModal() != wxID_OK) {
+            return std::nullopt;
+        }
+        return dialog.GetValue();
+    }
+
     std::optional<wxString> HandleSelectNewFolderName(const std::optional<wxString>& previousName) {
         wxTextEntryDialog dialog(this, _("Name for the new folder:"), _("New Folder"),
                                  previousName.value_or(_("New Folder")));
