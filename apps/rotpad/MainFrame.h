@@ -74,6 +74,7 @@ class MainFrame final : public MainFrameWx {
     void HandleBrowserWatcherChange();
     void HandleDocumentWatcherChange();
     void RefreshDocumentWatcher();
+    std::optional<wxString> HandleSelectBrowserFileName(const std::optional<wxString>& previousName);
     void HandleBrowserCreateFileError(const FileBrowserTreePanel::CreateFileError& error);
     std::optional<wxString> HandleSelectBrowserFolderName(const std::optional<wxString>& previousName);
     void HandleBrowserCreateFolderError(const FileBrowserTreePanel::CreateFolderError& error);
