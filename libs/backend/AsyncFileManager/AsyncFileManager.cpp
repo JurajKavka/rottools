@@ -2038,6 +2038,9 @@ void ExecuteListDirectoryJob(JobRecord& job, AsyncFileManagerResultEvent& result
         item.isDirectory = linkId.isDirectory;
         item.isRegularFile = linkId.isRegularFile;
         item.size = linkId.isRegularFile ? linkId.size : 0ULL;
+        item.modifiedUnixTime = linkId.modifiedUnixSeconds;
+        item.createdUnixTime = linkId.createdUnixSeconds;
+        item.posixMode = linkId.posixMode;
 
         std::error_code timeEc;
         item.modifiedTime = fs::last_write_time(entryPath, timeEc);
@@ -2055,6 +2058,13 @@ void ExecuteListDirectoryJob(JobRecord& job, AsyncFileManagerResultEvent& result
                     item.isRegularFile = targetId.isRegularFile;
                     item.isSpecial = targetId.isSpecial;
                     item.size = targetId.isRegularFile ? targetId.size : 0ULL;
+                    if (targetId.modifiedUnixSeconds) {
+                        item.modifiedUnixTime = targetId.modifiedUnixSeconds;
+                    }
+                    if (targetId.createdUnixSeconds) {
+                        item.createdUnixTime = targetId.createdUnixSeconds;
+                    }
+                    item.posixMode = targetId.posixMode;
                 }
             }
         }
@@ -2710,11 +2720,28 @@ std::vector<DirectoryItem> Manager::SortDirectoryItems(const std::vector<Directo
                     cmp = (left.size < right.size) ? -1 : 1;
                 }
                 break;
-            case DirectorySortField::ModifiedTime:
-                if (left.modifiedTime != right.modifiedTime) {
+            case DirectorySortField::ModifiedTime: {
+                if (left.modifiedUnixTime != right.modifiedUnixTime) {
+                    const std::int64_t leftSec =
+                        left.modifiedUnixTime.value_or(std::numeric_limits<std::int64_t>::min());
+                    const std::int64_t rightSec =
+                        right.modifiedUnixTime.value_or(std::numeric_limits<std::int64_t>::min());
+                    cmp = (leftSec < rightSec) ? -1 : 1;
+                } else if (left.modifiedTime != right.modifiedTime) {
                     cmp = (left.modifiedTime < right.modifiedTime) ? -1 : 1;
                 }
                 break;
+            }
+            case DirectorySortField::CreatedTime: {
+                if (left.createdUnixTime != right.createdUnixTime) {
+                    const std::int64_t leftSec =
+                        left.createdUnixTime.value_or(std::numeric_limits<std::int64_t>::min());
+                    const std::int64_t rightSec =
+                        right.createdUnixTime.value_or(std::numeric_limits<std::int64_t>::min());
+                    cmp = (leftSec < rightSec) ? -1 : 1;
+                }
+                break;
+            }
             case DirectorySortField::Extension: {
                 const std::string leftExt = left.isDirectory ? std::string{} : left.path.extension().string();
                 const std::string rightExt = right.isDirectory ? std::string{} : right.path.extension().string();

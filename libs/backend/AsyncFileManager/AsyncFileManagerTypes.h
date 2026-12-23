@@ -222,6 +222,7 @@ enum class DirectorySortField {
     Name,
     Size,
     ModifiedTime,
+    CreatedTime,
     Extension,
     None,
 };
@@ -251,6 +252,9 @@ struct DirectoryItem {
     std::filesystem::path symlinkTarget;
     std::uintmax_t size = 0;
     std::filesystem::file_time_type modifiedTime{};
+    std::optional<std::int64_t> modifiedUnixTime;
+    std::optional<std::int64_t> createdUnixTime;
+    std::uint32_t posixMode = 0;
 };
 
 struct TreeSizeSummary {

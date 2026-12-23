@@ -640,29 +640,35 @@ class AsyncSmokeApp final : public wxAppConsole {
                  listOpts.directoriesFirst = true;
 
                  const afm::JobId listJob = m_manager->ListDirectoryAsync(enumDir, listOpts);
-                 ExpectJob(
-                     listJob, [brokenLinkCreated](const AsyncFileManagerResultEvent& ev, const JobObservation& obs) {
-                         Expect(ev.Succeeded() && obs.directoryBatches >= 2 &&
-                                    obs.directoryBatchItems == ev.directoryItems.size(),
-                                "ListDirectoryAsync streams partial batches and final sorted snapshot");
-                         Expect(!ev.directoryItems.empty() && ev.directoryItems.front().isDirectory &&
-                                    ev.directoryItems.front().name == "AlphaDir",
-                                "directories are grouped first in sorted listing");
+                 ExpectJob(listJob, [brokenLinkCreated](const AsyncFileManagerResultEvent& ev,
+                                                        const JobObservation& obs) {
+                     Expect(ev.Succeeded() && obs.directoryBatches >= 2 &&
+                                obs.directoryBatchItems == ev.directoryItems.size(),
+                            "ListDirectoryAsync streams partial batches and final sorted snapshot");
+                     Expect(!ev.directoryItems.empty() && ev.directoryItems.front().isDirectory &&
+                                ev.directoryItems.front().name == "AlphaDir",
+                            "directories are grouped first in sorted listing");
 
-                         const auto bySizeDesc = afm::Manager::SortDirectoryItems(
-                             ev.directoryItems, {.sortBy = afm::DirectorySortField::Size, .sortAscending = false});
-                         Expect(!bySizeDesc.empty(), "SortDirectoryItems sorts by size descending");
+                     const auto bySizeDesc = afm::Manager::SortDirectoryItems(
+                         ev.directoryItems, {.sortBy = afm::DirectorySortField::Size, .sortAscending = false});
+                     Expect(!bySizeDesc.empty(), "SortDirectoryItems sorts by size descending");
 
-                         if (brokenLinkCreated) {
-                             bool sawBroken = false;
-                             for (const auto& item : ev.directoryItems) {
-                                 if (item.name == "dangling.lnk" && item.isSymlink && item.isBrokenSymlink) {
-                                     sawBroken = true;
-                                 }
+                     const auto byCreatedAsc = afm::Manager::SortDirectoryItems(
+                         ev.directoryItems, {.sortBy = afm::DirectorySortField::CreatedTime, .sortAscending = true});
+                     Expect(byCreatedAsc.size() == ev.directoryItems.size() &&
+                                ev.directoryItems.front().modifiedUnixTime.has_value(),
+                            "ListDirectoryAsync populates Unix timestamps and sorts by CreatedTime");
+
+                     if (brokenLinkCreated) {
+                         bool sawBroken = false;
+                         for (const auto& item : ev.directoryItems) {
+                             if (item.name == "dangling.lnk" && item.isSymlink && item.isBrokenSymlink) {
+                                 sawBroken = true;
                              }
-                             Expect(sawBroken, "ListDirectoryAsync flags broken symlinks accurately");
                          }
-                     });
+                         Expect(sawBroken, "ListDirectoryAsync flags broken symlinks accurately");
+                     }
+                 });
 
                  const afm::JobId sizeJob = m_manager->ScanTreeSizeAsync({enumDir}, m_root);
                  ExpectJob(sizeJob, [hardLinkCreated](const AsyncFileManagerResultEvent& ev, const JobObservation&) {

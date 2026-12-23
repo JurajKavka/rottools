@@ -48,6 +48,7 @@ FileTreeViewNode* FindOrCreateContainerChild(FileTreeViewNode* parent, const wxS
     auto created = std::make_unique<FileTreeViewNode>();
     created->label = label;
     created->icon = FileTreeViewNode::IconKind::Folder;
+    created->isDirectory = !isGroup;
     created->isContainer = true;
     created->isGroup = isGroup;
     created->parent = parent;
@@ -56,10 +57,10 @@ FileTreeViewNode* FindOrCreateContainerChild(FileTreeViewNode* parent, const wxS
     return raw;
 }
 
-void CompactAndSortNode(FileTreeViewNode* node, bool compactFolders) {
+void CompactAndSortNode(FileTreeViewNode* node, bool compactFolders, bool sortItems) {
     for (const auto& child : node->children) {
         if (child->isContainer) {
-            CompactAndSortNode(child.get(), compactFolders);
+            CompactAndSortNode(child.get(), compactFolders, sortItems);
         }
     }
 
@@ -74,13 +75,17 @@ void CompactAndSortNode(FileTreeViewNode* node, bool compactFolders) {
         }
     }
 
+    if (!sortItems) {
+        return;
+    }
+
     std::ranges::sort(node->children,
                       [](const std::unique_ptr<FileTreeViewNode>& a, const std::unique_ptr<FileTreeViewNode>& b) {
                           if (a->id == ".." || b->id == "..") {
                               return a->id == ".." && b->id != "..";
                           }
-                          if (a->isContainer != b->isContainer) {
-                              return a->isContainer > b->isContainer;
+                          if (a->isDirectory != b->isDirectory) {
+                              return a->isDirectory > b->isDirectory;
                           }
                           if (a->label != b->label) {
                               return LessIgnoreCase(a->label, b->label);
@@ -114,7 +119,8 @@ void AssignItemFieldsToNode(const FileTreeViewPanel::Item& item, FileTreeViewNod
         node->label = item.label.IsEmpty() ? fallbackLabel : item.label;
     }
     node->icon = item.icon;
-    node->isContainer = item.isDirectory;
+    node->isDirectory = item.isDirectory;
+    node->isContainer = !flatListMode && item.isDirectory;
     node->dimRow = item.dimRow;
     node->primaryStyle = item.primaryStyle;
     node->extraColumns = item.extraColumns;
@@ -147,9 +153,11 @@ FileTreeViewPanel::FileTreeViewPanel(wxWindow* parent, Options options, Callback
     m_dataViewCtrl->Bind(wxEVT_DATAVIEW_ITEM_EXPANDING, &FileTreeViewPanel::HandleItemExpanding, this);
     m_dataViewCtrl->Bind(wxEVT_DATAVIEW_ITEM_COLLAPSED, &FileTreeViewPanel::HandleItemCollapsed, this);
     m_dataViewCtrl->Bind(wxEVT_DATAVIEW_ITEM_CONTEXT_MENU, &FileTreeViewPanel::HandleItemContextMenu, this);
+    m_dataViewCtrl->Bind(wxEVT_DATAVIEW_COLUMN_HEADER_CLICK, &FileTreeViewPanel::HandleColumnHeaderClick, this);
     m_dataViewCtrl->Bind(wxEVT_DATAVIEW_ITEM_START_EDITING, &FileTreeViewPanel::HandleItemStartEditing, this);
     m_dataViewCtrl->Bind(wxEVT_DATAVIEW_ITEM_EDITING_DONE, &FileTreeViewPanel::HandleItemEditingDone, this);
     m_dataViewCtrl->Bind(wxEVT_SET_FOCUS, &FileTreeViewPanel::HandleTreeFocus, this);
+    m_dataViewCtrl->Bind(wxEVT_KEY_DOWN, &FileTreeViewPanel::HandleTreeKeyDown, this);
     m_dataViewCtrl->Bind(wxEVT_CHAR, &FileTreeViewPanel::HandleTreeChar, this);
 }
 
@@ -159,9 +167,11 @@ FileTreeViewPanel::~FileTreeViewPanel() {
     m_dataViewCtrl->Unbind(wxEVT_DATAVIEW_ITEM_EXPANDING, &FileTreeViewPanel::HandleItemExpanding, this);
     m_dataViewCtrl->Unbind(wxEVT_DATAVIEW_ITEM_COLLAPSED, &FileTreeViewPanel::HandleItemCollapsed, this);
     m_dataViewCtrl->Unbind(wxEVT_DATAVIEW_ITEM_CONTEXT_MENU, &FileTreeViewPanel::HandleItemContextMenu, this);
+    m_dataViewCtrl->Unbind(wxEVT_DATAVIEW_COLUMN_HEADER_CLICK, &FileTreeViewPanel::HandleColumnHeaderClick, this);
     m_dataViewCtrl->Unbind(wxEVT_DATAVIEW_ITEM_START_EDITING, &FileTreeViewPanel::HandleItemStartEditing, this);
     m_dataViewCtrl->Unbind(wxEVT_DATAVIEW_ITEM_EDITING_DONE, &FileTreeViewPanel::HandleItemEditingDone, this);
     m_dataViewCtrl->Unbind(wxEVT_SET_FOCUS, &FileTreeViewPanel::HandleTreeFocus, this);
+    m_dataViewCtrl->Unbind(wxEVT_KEY_DOWN, &FileTreeViewPanel::HandleTreeKeyDown, this);
     m_dataViewCtrl->Unbind(wxEVT_CHAR, &FileTreeViewPanel::HandleTreeChar, this);
 }
 
@@ -169,13 +179,16 @@ void FileTreeViewPanel::RebuildColumns() {
     m_dataViewCtrl->ClearColumns();
     const wxDataViewCellMode nameCellMode =
         m_options.allowInlineRename ? wxDATAVIEW_CELL_EDITABLE : wxDATAVIEW_CELL_INERT;
-    wxDataViewColumn* nameCol = m_dataViewCtrl->AppendIconTextColumn(
-        m_options.nameColumnTitle, 0, nameCellMode, m_options.nameColumnWidth, wxALIGN_NOT, wxDATAVIEW_COL_RESIZABLE);
+    const int nameWidth =
+        m_options.nameColumnWidth > 0 ? FromDIP(m_options.nameColumnWidth) : m_options.nameColumnWidth;
+    wxDataViewColumn* nameCol = m_dataViewCtrl->AppendIconTextColumn(m_options.nameColumnTitle, 0, nameCellMode,
+                                                                     nameWidth, wxALIGN_NOT, wxDATAVIEW_COL_RESIZABLE);
     m_dataViewCtrl->SetExpanderColumn(nameCol);
 
     for (std::size_t i = 0; i < m_options.extraColumns.size(); ++i) {
         const ColumnSpec& col = m_options.extraColumns[i];
-        m_dataViewCtrl->AppendTextColumn(col.title, static_cast<unsigned int>(i + 1), wxDATAVIEW_CELL_INERT, col.width,
+        const int colWidth = col.width > 0 ? FromDIP(col.width) : col.width;
+        m_dataViewCtrl->AppendTextColumn(col.title, static_cast<unsigned int>(i + 1), wxDATAVIEW_CELL_INERT, colWidth,
                                          col.alignment, col.flags);
     }
 }
@@ -218,6 +231,28 @@ void FileTreeViewPanel::SetCompactFolders(bool compact) {
     RebuildModel(selectId, ScrollBehavior::ResetToTop, CaptureExpandedIds());
 }
 
+void FileTreeViewPanel::SetNameColumnTitle(const wxString& title) {
+    m_options.nameColumnTitle = title;
+    if (m_dataViewCtrl->GetColumnCount() > 0) {
+        if (wxDataViewColumn* col0 = m_dataViewCtrl->GetColumn(0)) {
+            col0->SetTitle(title);
+        }
+    }
+}
+
+void FileTreeViewPanel::SetExtraColumnTitle(std::size_t extraIndex, const wxString& title) {
+    if (extraIndex >= m_options.extraColumns.size()) {
+        return;
+    }
+    m_options.extraColumns[extraIndex].title = title;
+    const auto colIdx = static_cast<unsigned int>(extraIndex + 1);
+    if (colIdx < m_dataViewCtrl->GetColumnCount()) {
+        if (wxDataViewColumn* col = m_dataViewCtrl->GetColumn(colIdx)) {
+            col->SetTitle(title);
+        }
+    }
+}
+
 void FileTreeViewPanel::SetExtraColumns(std::vector<ColumnSpec> columns) {
     m_options.extraColumns = std::move(columns);
     RebuildColumns();
@@ -256,6 +291,33 @@ bool FileTreeViewPanel::SelectItemById(const wxString& id, bool notify) {
     return true;
 }
 
+void FileTreeViewPanel::SelectAllItems(bool notify) {
+    std::vector<FileTreeViewNode*> nodes;
+    CollectVisibleNodes(m_model->GetRootNode(), nodes, true, false);
+    wxDataViewItemArray itemsToSelect;
+    for (const FileTreeViewNode* node : nodes) {
+        if (node->id != "..") {
+            itemsToSelect.Add(FileTreeViewModel::ItemFromNode(node));
+        }
+    }
+    m_suppressSelectionEvents = true;
+    m_dataViewCtrl->SetSelections(itemsToSelect);
+    if (!itemsToSelect.IsEmpty()) {
+        m_dataViewCtrl->SetCurrentItem(itemsToSelect[0]);
+    }
+    m_suppressSelectionEvents = false;
+
+    if (notify) {
+        const std::vector<wxString> selectedIds = GetSelectedIds();
+        if (selectedIds.size() == 1 && m_callbacks.onSelectionChanged) {
+            m_callbacks.onSelectionChanged(selectedIds.front());
+        }
+        if (m_callbacks.onMultiSelectionChanged) {
+            m_callbacks.onMultiSelectionChanged(selectedIds);
+        }
+    }
+}
+
 void FileTreeViewPanel::RefreshRows() {
     m_dataViewCtrl->Refresh();
 }
@@ -278,7 +340,18 @@ std::optional<wxString> FileTreeViewPanel::GetFocusedId() const {
     if (!ContainsFocus(m_dataViewCtrl)) {
         return std::nullopt;
     }
-    const wxDataViewItem item = m_dataViewCtrl->GetSelection();
+    return GetCurrentItemId();
+}
+
+std::optional<wxString> FileTreeViewPanel::GetCurrentItemId() const {
+    wxDataViewItem item = m_dataViewCtrl->GetCurrentItem();
+    if (!item.IsOk()) {
+        wxDataViewItemArray selections;
+        m_dataViewCtrl->GetSelections(selections);
+        if (!selections.IsEmpty()) {
+            item = selections[0];
+        }
+    }
     const FileTreeViewNode* node = item.IsOk() ? FileTreeViewModel::NodeFromItem(item) : nullptr;
     if (node == nullptr || node->isPendingInline || node->id.IsEmpty()) {
         return std::nullopt;
@@ -323,7 +396,10 @@ bool FileTreeViewPanel::FindName(const wxString& text, const TextSearchOptions& 
     const int step = options.backwards ? -1 : 1;
     const int first = options.backwards ? count - 1 : 0;
     int index = first;
-    const wxDataViewItem selected = m_dataViewCtrl->GetSelection();
+    wxDataViewItem selected = m_dataViewCtrl->GetCurrentItem();
+    if (!selected.IsOk()) {
+        selected = m_dataViewCtrl->GetSelection();
+    }
     if (selected.IsOk()) {
         const FileTreeViewNode* selectedNode = FileTreeViewModel::NodeFromItem(selected);
         for (int i = 0; i < count; ++i) {
@@ -512,7 +588,8 @@ void FileTreeViewPanel::RebuildModel(const std::optional<wxString>& selectId, Sc
         }
     }
 
-    CompactAndSortNode(newRoot.get(), m_options.layout == LayoutMode::Tree && m_options.compactFolders);
+    CompactAndSortNode(newRoot.get(), m_options.layout == LayoutMode::Tree && m_options.compactFolders,
+                       m_options.sortItems);
     if (m_options.layout == LayoutMode::Tree && !lazyIds.empty()) {
         AttachLazyPlaceholderIfNeeded(newRoot.get(), lazyIds);
     }
@@ -629,6 +706,9 @@ void FileTreeViewPanel::CollapseAllContainers(const FileTreeViewNode* parent) {
         if (child->isContainer) {
             CollapseAllContainers(child.get());
             m_dataViewCtrl->Collapse(FileTreeViewModel::ItemFromNode(child.get()));
+            if (!m_suppressExpansionEvents && !child->id.IsEmpty() && m_callbacks.onItemCollapsed) {
+                m_callbacks.onItemCollapsed(child->id);
+            }
         }
     }
 }
@@ -658,8 +738,13 @@ void FileTreeViewPanel::SelectSingleNode(const FileTreeViewNode* node, bool noti
     m_dataViewCtrl->EnsureVisible(item);
     m_suppressSelectionEvents = false;
 
-    if (notify && !node->isPendingInline && !node->id.IsEmpty() && m_callbacks.onSelectionChanged) {
-        m_callbacks.onSelectionChanged(node->id);
+    if (notify && !node->isPendingInline && !node->id.IsEmpty()) {
+        if (m_callbacks.onSelectionChanged) {
+            m_callbacks.onSelectionChanged(node->id);
+        }
+        if (m_callbacks.onMultiSelectionChanged) {
+            m_callbacks.onMultiSelectionChanged({node->id});
+        }
     }
 }
 
@@ -687,6 +772,9 @@ void FileTreeViewPanel::HandleSelectionChanged(wxDataViewEvent& event) {
         if (node != nullptr && !node->isPendingInline && !node->id.IsEmpty() && m_callbacks.onSelectionChanged) {
             m_callbacks.onSelectionChanged(node->id);
         }
+    }
+    if (m_callbacks.onMultiSelectionChanged) {
+        m_callbacks.onMultiSelectionChanged(GetSelectedIds());
     }
     event.Skip();
 }
@@ -754,6 +842,21 @@ void FileTreeViewPanel::HandleItemContextMenu(wxDataViewEvent& event) {
     if (m_callbacks.onContextMenu) {
         m_callbacks.onContextMenu(GetSelectedIds());
     }
+}
+
+void FileTreeViewPanel::HandleColumnHeaderClick(wxDataViewEvent& event) {
+    const wxDataViewColumn* col = event.GetDataViewColumn();
+    if (col != nullptr && m_callbacks.onColumnHeaderClick) {
+        const unsigned int modelCol = col->GetModelColumn();
+        event.Veto();
+        CallAfter([this, modelCol]() {
+            if (m_callbacks.onColumnHeaderClick) {
+                m_callbacks.onColumnHeaderClick(modelCol);
+            }
+        });
+        return;
+    }
+    event.Skip();
 }
 
 void FileTreeViewPanel::HandleItemStartEditing(wxDataViewEvent& event) {
@@ -838,6 +941,18 @@ void FileTreeViewPanel::HandleTreeFocus(wxFocusEvent& event) {
                 DiscardPendingInlineItem();
             }
         });
+    }
+    if (m_callbacks.onFocused) {
+        m_callbacks.onFocused();
+    }
+    event.Skip();
+}
+
+void FileTreeViewPanel::HandleTreeKeyDown(wxKeyEvent& event) {
+    if (event.GetKeyCode() == WXK_TAB && !event.HasAnyModifiers() && !IsEditingName() &&
+        m_callbacks.onTabSwitchPaneRequested) {
+        m_callbacks.onTabSwitchPaneRequested();
+        return;
     }
     event.Skip();
 }
