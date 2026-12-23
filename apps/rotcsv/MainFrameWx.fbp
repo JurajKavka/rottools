@@ -350,16 +350,11 @@
             <property name="unchecked_bitmap"></property>
           </object>
         </object>
-        <object class="wxMenu" expanded="true">
-          <property name="label">Bookmarks</property>
-          <property name="name">m_bookmarksMenu</property>
-          <property name="permission">protected</property>
-        </object>
-        <object class="wxMenu" expanded="true">
+        <object class="wxMenu" expanded="false">
           <property name="label">Help</property>
           <property name="name">m_helpMenu</property>
           <property name="permission">protected</property>
-          <object class="wxMenuItem" expanded="true">
+          <object class="wxMenuItem" expanded="false">
             <property name="bitmap"></property>
             <property name="checked">0</property>
             <property name="enabled">1</property>
@@ -460,6 +455,17 @@
           <property name="tooltip"></property>
         </object>
         <object class="tool" expanded="true">
+          <property name="bitmap">Load From Art Provider; wxART_EDIT; wxART_TOOLBAR</property>
+          <property name="context_menu">0</property>
+          <property name="id">wxID_EDIT_TOOL</property>
+          <property name="kind">wxITEM_NORMAL</property>
+          <property name="label">tool</property>
+          <property name="name">m_editTool</property>
+          <property name="permission">protected</property>
+          <property name="statusbar"></property>
+          <property name="tooltip"></property>
+        </object>
+        <object class="tool" expanded="true">
           <property name="bitmap">Load From Art Provider; wxART_FILE_SAVE; wxART_TOOLBAR</property>
           <property name="context_menu">0</property>
           <property name="id">wxID_ANY</property>
@@ -480,20 +486,6 @@
           <property name="permission">protected</property>
           <property name="statusbar">Save the current Markdown file with a new name</property>
           <property name="tooltip">Save As</property>
-        </object>
-        <object class="toolSeparator" expanded="true">
-          <property name="permission">protected</property>
-        </object>
-        <object class="tool" expanded="true">
-          <property name="bitmap">Load From Art Provider; wxART_EDIT; wxART_TOOLBAR</property>
-          <property name="context_menu">0</property>
-          <property name="id">wxID_EDIT_TOOL</property>
-          <property name="kind">wxITEM_NORMAL</property>
-          <property name="label">tool</property>
-          <property name="name">m_editTool</property>
-          <property name="permission">protected</property>
-          <property name="statusbar"></property>
-          <property name="tooltip"></property>
         </object>
       </object>
       <object class="wxStatusBar" expanded="false">

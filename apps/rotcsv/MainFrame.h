@@ -10,7 +10,6 @@
 #include <optional>
 #include <vector>
 
-#include "BookmarkStore.h"
 #include "CsvEditor.h"
 #include "FileBrowserTreePanel.h"
 #include "MainFrameWx.h"
@@ -32,12 +31,6 @@ class MainFrame final : public MainFrameWx {
     wxMenu* m_tableMenu = nullptr;
     wxMenuItem* m_macFileBrowserKeys = nullptr;
     wxMenuItem* m_windowsStyleFileBrowserKeys = nullptr;
-    std::unique_ptr<BookmarkStore> m_bookmarkStore;
-    wxMenuItem* m_bookmarkCurrentDirectoryMenuItem = nullptr;
-    wxMenuItem* m_bookmarkCurrentDocumentMenuItem = nullptr;
-    std::vector<BookmarkStore::Bookmark> m_visibleBookmarks;
-    std::vector<wxMenuItem*> m_dynamicBookmarkMenuItems;
-    wxWindowID m_bookmarkMenuBaseId = wxID_ANY;
 
     wxSplitterWindow* m_mainSplitter = nullptr;
     wxSplitterWindow* m_rightSplitter = nullptr;
@@ -127,16 +120,6 @@ class MainFrame final : public MainFrameWx {
     void PopulateDefaultFileBrowserDirectoryMenu();
     void HandleChooseDefaultFileBrowserDirectory(wxCommandEvent& event);
     void HandleResetDefaultFileBrowserDirectory(wxCommandEvent& event);
-
-    void HandleBookmarksMenuOpen(wxMenuEvent& event);
-    void HandleAddOrRemoveDirectoryBookmark(wxCommandEvent& event);
-    void HandleAddOrRemoveDocumentBookmark(wxCommandEvent& event);
-    void HandleOpenBookmark(wxCommandEvent& event);
-    void HandleBookmarksChanged(const std::vector<BookmarkStore::Bookmark>& bookmarks);
-    void RebuildBookmarksMenu(const std::vector<BookmarkStore::Bookmark>& bookmarks);
-    void UpdateBookmarkCommands();
-    void HandleOpenBookmarkedDirectory(const wxFileName& directory);
-    void HandleOpenBookmarkedDocument(const wxFileName& document);
 
     void ShowFileBrowser();
     void HideFileBrowser();

@@ -1,7 +1,6 @@
 #include "MainFrame.h"
 
 #include <wx/aboutdlg.h>
-#include <wx/artprov.h>
 #include <wx/filedlg.h>
 #include <wx/fontdlg.h>
 #include <wx/intl.h>
@@ -176,14 +175,9 @@ MainFrame::MainFrame(wxWindow* parent, const wxFileName& initialDirectory) : Mai
     Bind(wxEVT_MENU, &MainFrame::HandleToggleCsvSourceMenuItemClick, this, wxID_TOGGLE_MARKDOWN_EDITOR_PANEL_MENU_ITEM);
     Bind(wxEVT_MENU, &MainFrame::HandleWordWrapMenuItemClick, this, wxID_WORDWRAP);
     Bind(wxEVT_MENU, &MainFrame::HandleFontMenuItemClick, this, wxID_FONT);
-    Bind(wxEVT_MENU_OPEN, &MainFrame::HandleBookmarksMenuOpen, this);
 #ifdef __WXOSX__
     Bind(wxEVT_MENU_HIGHLIGHT, &MainFrame::HandleMenuHighlight, this);
 #endif
-    Bind(wxEVT_MENU, &MainFrame::HandleAddOrRemoveDirectoryBookmark, this, m_bookmarkCurrentDirectoryMenuItem->GetId());
-    Bind(wxEVT_MENU, &MainFrame::HandleAddOrRemoveDocumentBookmark, this, m_bookmarkCurrentDocumentMenuItem->GetId());
-    Bind(wxEVT_MENU, &MainFrame::HandleOpenBookmark, this, m_bookmarkMenuBaseId,
-         m_bookmarkMenuBaseId + static_cast<int>(BookmarkStore::MaximumBookmarks) - 1);
 
     Bind(wxEVT_TOOL, &MainFrame::HandleNewFileMenuItemClick, this, m_newFileTool->GetId());
     Bind(wxEVT_TOOL, &MainFrame::HandleOpenToolClick, this, m_fileOpenTool->GetId());
@@ -199,9 +193,6 @@ MainFrame::MainFrame(wxWindow* parent, const wxFileName& initialDirectory) : Mai
         directory = rottools::ResolveDefaultFileBrowserDirectory();
     }
     m_fileBrowserPanel->ListDir(directory);
-
-    m_bookmarkStore = std::make_unique<BookmarkStore>(std::bind_front(&MainFrame::HandleBookmarksChanged, this));
-    m_bookmarkStore->Initialize();
 
     m_csvEditor->DiscardDocument();
     Layout();
@@ -282,12 +273,6 @@ void MainFrame::ConfigureMenusAndToolbar() {
         m_viewMenu->Destroy(*themeItemIt);
         m_themeSubmenu = nullptr;
     }
-
-    m_bookmarkCurrentDirectoryMenuItem =
-        m_bookmarksMenu->Append(wxWindow::NewControlId(), _("Bookmark Current Directory\tCtrl+Shift+D"));
-    m_bookmarkCurrentDocumentMenuItem =
-        m_bookmarksMenu->Append(wxWindow::NewControlId(), _("Bookmark Current Document\tCtrl+D"));
-    m_bookmarkMenuBaseId = wxWindow::NewControlId(static_cast<int>(BookmarkStore::MaximumBookmarks));
 
     toolBar->SetToolShortHelp(m_fileOpenTool->GetId(), _("Open"));
     toolBar->SetToolLongHelp(m_fileOpenTool->GetId(), _("Open a CSV file"));
@@ -918,142 +903,6 @@ void MainFrame::HandleResetDefaultFileBrowserDirectory(wxCommandEvent&) {
     rottools::SaveDefaultFileBrowserDirectory(wxFileName{});
 }
 
-void MainFrame::HandleBookmarksMenuOpen(wxMenuEvent& event) {
-    if (event.GetMenu() == m_bookmarksMenu && m_bookmarkStore) {
-        m_bookmarkStore->Refresh();
-    }
-    event.Skip();
-}
-
-void MainFrame::HandleAddOrRemoveDirectoryBookmark(wxCommandEvent&) {
-    if (m_bookmarkStore) {
-        m_bookmarkStore->AddOrRemoveBookmark(BookmarkStore::Kind::Directory, m_fileBrowserPanel->GetCurrentDirectory());
-    }
-}
-
-void MainFrame::HandleAddOrRemoveDocumentBookmark(wxCommandEvent&) {
-    if (m_bookmarkStore) {
-        m_bookmarkStore->AddOrRemoveBookmark(BookmarkStore::Kind::Document, m_csvEditor->GetCurrentFile());
-    }
-}
-
-void MainFrame::HandleOpenBookmark(wxCommandEvent& event) {
-    const std::size_t index = static_cast<std::size_t>(event.GetId() - m_bookmarkMenuBaseId);
-    if (index >= m_visibleBookmarks.size()) {
-        return;
-    }
-
-    const BookmarkStore::Bookmark bookmark = m_visibleBookmarks[index];
-    const bool exists =
-        bookmark.kind == BookmarkStore::Kind::Directory ? bookmark.path.DirExists() : bookmark.path.FileExists();
-    if (!exists) {
-        const wxString target = bookmark.kind == BookmarkStore::Kind::Directory ? _("directory") : _("document");
-        wxMessageDialog dialog(
-            this, wxString::Format(_("This bookmarked %s no longer exists.\n\nRemove the bookmark?"), target.c_str()),
-            _("Missing Bookmark"), wxOK | wxCANCEL | wxCANCEL_DEFAULT | wxICON_WARNING);
-        dialog.SetOKCancelLabels(_("Remove Bookmark"), wxGetStockLabel(wxID_CANCEL));
-        if (dialog.ShowModal() == wxID_OK && m_bookmarkStore) {
-            m_bookmarkStore->RemoveBookmark(bookmark);
-        }
-        return;
-    }
-
-    if (bookmark.kind == BookmarkStore::Kind::Directory) {
-        HandleOpenBookmarkedDirectory(bookmark.path);
-    } else {
-        HandleOpenBookmarkedDocument(bookmark.path);
-    }
-}
-
-void MainFrame::HandleBookmarksChanged(const std::vector<BookmarkStore::Bookmark>& bookmarks) {
-    RebuildBookmarksMenu(bookmarks);
-    UpdateBookmarkCommands();
-}
-
-void MainFrame::RebuildBookmarksMenu(const std::vector<BookmarkStore::Bookmark>& bookmarks) {
-    for (wxMenuItem* item : m_dynamicBookmarkMenuItems) {
-        m_bookmarksMenu->Destroy(item);
-    }
-    m_dynamicBookmarkMenuItems.clear();
-    m_visibleBookmarks.clear();
-
-    if (bookmarks.empty()) {
-        return;
-    }
-
-    m_dynamicBookmarkMenuItems.push_back(m_bookmarksMenu->AppendSeparator());
-    const auto appendKind = [&](BookmarkStore::Kind kind) {
-        for (const BookmarkStore::Bookmark& bookmark : bookmarks) {
-            if (bookmark.kind != kind) {
-                continue;
-            }
-
-            const int id = m_bookmarkMenuBaseId + static_cast<int>(m_visibleBookmarks.size());
-            wxMenuItem* item =
-                m_bookmarksMenu->Append(id, m_bookmarkStore->MakeBookmarkLabel(bookmark), bookmark.path.GetFullPath());
-            const wxArtID artId = kind == BookmarkStore::Kind::Directory ? wxART_FOLDER : wxART_NORMAL_FILE;
-            item->SetBitmap(wxArtProvider::GetBitmap(artId, wxART_MENU));
-            m_dynamicBookmarkMenuItems.push_back(item);
-            m_visibleBookmarks.push_back(bookmark);
-        }
-    };
-
-    const bool hasDirectories = std::ranges::any_of(bookmarks, [](const BookmarkStore::Bookmark& bookmark) {
-        return bookmark.kind == BookmarkStore::Kind::Directory;
-    });
-    const bool hasDocuments = std::ranges::any_of(bookmarks, [](const BookmarkStore::Bookmark& bookmark) {
-        return bookmark.kind == BookmarkStore::Kind::Document;
-    });
-
-    appendKind(BookmarkStore::Kind::Directory);
-    if (hasDirectories && hasDocuments) {
-        m_dynamicBookmarkMenuItems.push_back(m_bookmarksMenu->AppendSeparator());
-    }
-    appendKind(BookmarkStore::Kind::Document);
-}
-
-void MainFrame::UpdateBookmarkCommands() {
-    if (!m_bookmarkStore) {
-        return;
-    }
-
-    const auto updateCommand = [&](wxMenuItem* command, BookmarkStore::Kind kind, const wxFileName& currentPath) {
-        const bool validPath = currentPath.IsOk();
-        const bool bookmarked = validPath && m_bookmarkStore->Contains(kind, currentPath);
-        const bool targetExists =
-            validPath && (kind == BookmarkStore::Kind::Directory ? currentPath.DirExists() : currentPath.FileExists());
-        command->Enable(bookmarked || (targetExists && !m_bookmarkStore->IsFull()));
-
-        if (kind == BookmarkStore::Kind::Directory) {
-            command->SetItemLabel(bookmarked ? _("Remove Current Directory Bookmark\tCtrl+Shift+D")
-                                             : _("Bookmark Current Directory\tCtrl+Shift+D"));
-            command->SetBitmap(wxArtProvider::GetBitmap(bookmarked ? wxART_MINUS : wxART_PLUS, wxART_MENU));
-        } else {
-            command->SetItemLabel(bookmarked ? _("Remove Current Document Bookmark\tCtrl+D")
-                                             : _("Bookmark Current Document\tCtrl+D"));
-        }
-    };
-
-    updateCommand(m_bookmarkCurrentDirectoryMenuItem, BookmarkStore::Kind::Directory,
-                  m_fileBrowserPanel->GetCurrentDirectory());
-    updateCommand(m_bookmarkCurrentDocumentMenuItem, BookmarkStore::Kind::Document, m_csvEditor->GetCurrentFile());
-}
-
-void MainFrame::HandleOpenBookmarkedDirectory(const wxFileName& directory) {
-    ShowFileBrowser();
-    if (!m_fileBrowserPanel->IsShowingDir(directory)) {
-        m_fileBrowserPanel->ListDir(directory);
-    }
-}
-
-void MainFrame::HandleOpenBookmarkedDocument(const wxFileName& document) {
-    if (IsSameFilePath(m_csvEditor->GetCurrentFile(), document)) {
-        m_csvEditor->FocusGrid();
-        return;
-    }
-    HandleOpenFile(document);
-}
-
 void MainFrame::HandleSourcePanelTextChanged(wxStyledTextEvent& event) {
     event.Skip();
     if (m_syncingSourcePanel) {
@@ -1140,7 +989,6 @@ void MainFrame::HandleCsvDocumentChanged(const CsvEditor::DocumentChange& change
         m_fileBrowserPanel->ShowFile(change.filePath);
     }
 
-    UpdateBookmarkCommands();
     UpdateDocumentTitle();
 }
 
@@ -1235,7 +1083,6 @@ void MainFrame::HandleCsvError(const CsvEditor::ErrorInfo& error) {
 
                 ShowCsvSourcePanel(true);
                 m_fileBrowserPanel->ShowFile(error.filePath);
-                UpdateBookmarkCommands();
                 UpdateDocumentTitle();
                 statusBar->SetStatusText(wxString::Format(
                     _("CSV syntax error at record %zu - edit in CSV Source to fix"), error.csvRecordNumber));
@@ -1400,7 +1247,6 @@ bool MainFrame::SaveRawSourceDocument(bool choosePath, bool missingFileRecreatio
     m_csvEditor->SetDocumentBaseline(targetPath, rawText);
     m_csvEditor->MarkSaved();
     m_csvSourcePanel->MarkSaved();
-    UpdateBookmarkCommands();
     UpdateDocumentTitle();
     statusBar->SetStatusText(_("Saved ") + targetPath.GetFullPath());
     if (pathChanged) {
@@ -1434,7 +1280,6 @@ void MainFrame::HandleDirectoryChanged(const wxFileName& directory) {
                 std::make_unique<FsWatcher>(path, std::bind_front(&MainFrame::HandleBrowserWatcherChange, this));
         }
     }
-    UpdateBookmarkCommands();
 }
 
 void MainFrame::HandleBrowserWatcherChange() {
@@ -1681,7 +1526,6 @@ void MainFrame::HandleFileTreeBrowserPathMoved(const FileBrowserTreePanel::MoveP
             relocated.SetFullName(currentFile.GetFullName());
         }
         m_csvEditor->RelocateCurrentFile(relocated);
-        UpdateBookmarkCommands();
         UpdateDocumentTitle();
         statusBar->SetStatusText(relocated.GetFullPath());
         m_fileBrowserPanel->ShowFile(relocated);

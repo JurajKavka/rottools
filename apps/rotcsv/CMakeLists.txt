@@ -10,7 +10,6 @@ add_executable(rotcsv
 
 target_compile_features(rotcsv PRIVATE cxx_std_20)
 target_link_libraries(rotcsv PRIVATE
-    rottools::bookmark_store
     rottools::ui_csveditor
     rottools::ui_scintillatexteditor
     rottools::ui_filetree
