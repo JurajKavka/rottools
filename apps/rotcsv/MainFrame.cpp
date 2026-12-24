@@ -542,7 +542,7 @@ void MainFrame::ShowFindDialog(bool replace) {
         case SearchTarget::CsvSource: {
             const wxString selection = m_csvSourcePanel->GetSelectedText();
             if (!selection.IsEmpty() && selection.length() <= kMaximumSearchSeedLength &&
-                selection.Find('\n') == wxNOT_FOUND && selection.Find('\r') == wxNOT_FOUND) {
+                !ContainsLineBreak(selection)) {
                 m_findData.SetFindString(selection);
             }
             OpenFindDialog(SearchTarget::CsvSource, replace, m_findData,
@@ -552,7 +552,7 @@ void MainFrame::ShowFindDialog(bool replace) {
         case SearchTarget::CsvGrid: {
             const wxString selection = m_csvEditor->GetSelectedText();
             if (!selection.IsEmpty() && selection.length() <= kMaximumSearchSeedLength &&
-                selection.Find('\n') == wxNOT_FOUND && selection.Find('\r') == wxNOT_FOUND) {
+                !ContainsLineBreak(selection)) {
                 m_findData.SetFindString(selection);
             }
             OpenFindDialog(SearchTarget::CsvGrid, replace, m_findData,

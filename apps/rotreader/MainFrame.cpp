@@ -446,8 +446,7 @@ void MainFrame::ShowFileBrowserFindDialog() {
 
 void MainFrame::ShowMarkdownEditorFindDialog(bool replace) {
     const wxString selection = m_markdownEditorPanel->GetSelectedText();
-    if (!selection.IsEmpty() && selection.length() <= kMaximumSearchSeedLength && selection.Find('\n') == wxNOT_FOUND &&
-        selection.Find('\r') == wxNOT_FOUND) {
+    if (!selection.IsEmpty() && selection.length() <= kMaximumSearchSeedLength && !ContainsLineBreak(selection)) {
         m_findData.SetFindString(selection);
     }
     OpenFindDialog(SearchTarget::MarkdownEditor, replace, m_findData,
@@ -456,8 +455,7 @@ void MainFrame::ShowMarkdownEditorFindDialog(bool replace) {
 
 void MainFrame::ShowMarkdownPreviewFindDialog() {
     const wxString selection = m_markdownPreviewPanel->GetSelectedText();
-    if (!selection.IsEmpty() && selection.length() <= kMaximumSearchSeedLength && selection.Find('\n') == wxNOT_FOUND &&
-        selection.Find('\r') == wxNOT_FOUND) {
+    if (!selection.IsEmpty() && selection.length() <= kMaximumSearchSeedLength && !ContainsLineBreak(selection)) {
         m_findData.SetFindString(selection);
     }
     OpenFindDialog(SearchTarget::MarkdownPreview, false, m_findData, _("Find in Preview"));

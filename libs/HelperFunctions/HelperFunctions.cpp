@@ -38,6 +38,10 @@ std::string trimToStdString(const wxString& str) {
     return copy.Trim(true).Trim(false).ToStdString();
 }
 
+bool ContainsLineBreak(std::string_view text) noexcept {
+    return text.find_first_of("\r\n") != std::string_view::npos;
+}
+
 bool IsMacOsPlatform() {
     return wxPlatformInfo::Get().GetPortId() == wxPORT_OSX;
 }

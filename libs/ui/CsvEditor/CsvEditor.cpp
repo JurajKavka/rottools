@@ -11,6 +11,7 @@
 #include <wx/sizer.h>
 #include <wx/stattext.h>
 #include <wx/stockitem.h>
+#include <wx/textbuf.h>
 #include <wx/textctrl.h>
 #include <wx/textdlg.h>
 
@@ -1542,9 +1543,7 @@ void CsvEditor::UpdateRowHeight(int viewRow) {
 
     const int defaultHeight = std::max(m_defaultRowHeight, m_grid->GetDefaultRowSize());
     const auto& row = m_model.Row(dataRow);
-    const bool multiline = std::ranges::any_of(row, [](const std::string& cell) {
-        return cell.find('\n') != std::string::npos || cell.find('\r') != std::string::npos;
-    });
+    const bool multiline = std::ranges::any_of(row, [](const std::string& cell) { return ContainsLineBreak(cell); });
     if (!multiline) {
         if (m_grid->GetRowSize(viewRow) != defaultHeight) {
             m_grid->SetRowSize(viewRow, defaultHeight);
@@ -1558,12 +1557,11 @@ void CsvEditor::UpdateRowHeight(int viewRow) {
     textDC.SetFont(m_grid->GetDefaultCellFont());
     int targetHeight = defaultHeight;
     for (const std::string& cell : row) {
-        if (cell.find('\n') == std::string::npos && cell.find('\r') == std::string::npos) {
+        if (!ContainsLineBreak(cell)) {
             continue;
         }
-        wxString value = wxString::FromUTF8(cell.data(), cell.size());
-        value.Replace("\r\n", "\n");
-        value.Replace("\r", "\n");
+        const wxString value =
+            wxTextBuffer::Translate(wxString::FromUTF8(cell.data(), cell.size()), wxTextFileType_Unix);
         const int height = textDC.GetMultiLineTextExtent(value).GetHeight() + padding;
         targetHeight = std::clamp(height, targetHeight, maximumHeight);
         if (targetHeight >= maximumHeight) {
@@ -1839,10 +1837,9 @@ void CsvEditor::RenameHeaderColumn(int col) {
 wxString CsvEditor::FormatCellEditorTitle(int viewRow, int col) const {
     const wxString emDash = wxString::FromUTF8("\xE2\x80\x94");
     if (HasHeaderRow() && col >= 0 && static_cast<std::size_t>(col) < m_model.ColumnCount()) {
-        wxString header = GetCellWxString(0, static_cast<std::size_t>(col));
-        header.Replace("\r\n", " ");
-        header.Replace("\r", " ");
-        header.Replace("\n", " ");
+        wxString header =
+            wxTextBuffer::Translate(GetCellWxString(0, static_cast<std::size_t>(col)), wxTextFileType_Unix);
+        header.Replace(wxTextBuffer::GetEOL(wxTextFileType_Unix), " ");
         header.Trim(true);
         header.Trim(false);
         if (!header.IsEmpty()) {
@@ -1910,7 +1907,7 @@ bool CsvEditor::CellHasLineBreak(int viewRow, int col) const {
     }
 
     const std::string cellContentUtf8 = m_model.GetCellUtf8(dataRow, colIdx);
-    return cellContentUtf8.find('\n') != std::string::npos || cellContentUtf8.find('\r') != std::string::npos;
+    return ContainsLineBreak(cellContentUtf8);
 }
 
 bool CsvEditor::ShouldOpenExternalCellEditor(int viewRow, int col) const {
@@ -1928,7 +1925,7 @@ bool CsvEditor::ShouldOpenExternalCellEditor(int viewRow, int col) const {
     if (cellContentUtf8.empty()) {
         return false;
     }
-    if (cellContentUtf8.find('\n') != std::string::npos || cellContentUtf8.find('\r') != std::string::npos) {
+    if (ContainsLineBreak(cellContentUtf8)) {
         return true;
     }
 

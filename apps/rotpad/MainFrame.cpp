@@ -391,8 +391,7 @@ void MainFrame::ShowEditorFindDialog(bool replace) {
         m_findDialog = nullptr;
     }
     const wxString selection = m_textEditorPanel->GetSelectedText();
-    if (!selection.IsEmpty() && selection.length() <= 150 && selection.Find('\n') == wxNOT_FOUND &&
-        selection.Find('\r') == wxNOT_FOUND) {
+    if (!selection.IsEmpty() && selection.length() <= 150 && !ContainsLineBreak(selection)) {
         m_findData.SetFindString(selection);
     }
     m_findDialogIsReplace = replace;
