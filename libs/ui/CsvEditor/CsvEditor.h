@@ -182,6 +182,8 @@ class CsvEditor : public wxPanel {
     void AppendColumn();
     void DeleteSelectedColumns();
     void AutoSizeColumns();
+    void EditCell(int viewRow, int col);
+    void EditCurrentCell();
 
     void Undo();
     void Redo();
@@ -275,6 +277,7 @@ class CsvEditor : public wxPanel {
     void InsertColsAt(std::size_t colPos, std::size_t count);
     void DeleteColumns(const std::vector<int>& cols);
     void RenameHeaderColumn(int col);
+    [[nodiscard]] wxString FormatCellEditorTitle(int viewRow, int col) const;
     void PasteRangeAt(int startViewRow, int startCol, const std::vector<std::vector<std::string>>& values);
 
     void HandleFirstRowAsHeaderCheckBox(wxCommandEvent& event);

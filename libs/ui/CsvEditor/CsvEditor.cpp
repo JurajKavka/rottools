@@ -20,6 +20,7 @@
 #include <set>
 #include <utility>
 
+#include "CsvCellEditorDialog.h"
 #include "CsvEditCommand.h"
 #include "CsvGridTable.h"
 
@@ -1747,6 +1748,54 @@ void CsvEditor::RenameHeaderColumn(int col) {
     ApplyCommand(std::make_unique<CsvSetCellCommand>(0, colIdx, oldValue, newValue, m_model.RowSize(0)));
 }
 
+wxString CsvEditor::FormatCellEditorTitle(int viewRow, int col) const {
+    const wxString emDash = wxString::FromUTF8("\xE2\x80\x94");
+    if (HasHeaderRow() && col >= 0 && static_cast<std::size_t>(col) < m_model.ColumnCount()) {
+        wxString header = GetCellWxString(0, static_cast<std::size_t>(col));
+        header.Replace("\r\n", " ");
+        header.Replace("\r", " ");
+        header.Replace("\n", " ");
+        header.Trim(true);
+        header.Trim(false);
+        if (!header.IsEmpty()) {
+            return wxString::Format(_("Edit Cell %s Row %d, Column \"%s\""), emDash, viewRow + 1, header);
+        }
+    }
+    return wxString::Format(_("Edit Cell %s Row %d, Column %d"), emDash, viewRow + 1, col + 1);
+}
+
+void CsvEditor::EditCell(int viewRow, int col) {
+    CommitActiveCellEdit();
+    if (viewRow < 0 || col < 0 || viewRow >= m_grid->GetNumberRows() || col >= m_grid->GetNumberCols()) {
+        return;
+    }
+
+    const std::size_t dataRow = ViewRowToDataRow(viewRow);
+    const std::size_t colIdx = static_cast<std::size_t>(col);
+    if (dataRow >= m_model.RowCount() || colIdx >= m_model.ColumnCount()) {
+        return;
+    }
+
+    const std::string oldValue = m_model.GetCellUtf8(dataRow, colIdx);
+    const wxString initialText = wxString::FromUTF8(oldValue.data(), oldValue.size());
+
+    CsvCellEditorDialog dialog(this, FormatCellEditorTitle(viewRow, col), initialText, GetTableFont());
+    if (dialog.ShowModal() == wxID_OK) {
+        const std::string newValue = ToUtf8(dialog.GetText());
+        if (oldValue != newValue) {
+            ApplyCommand(
+                std::make_unique<CsvSetCellCommand>(dataRow, colIdx, oldValue, newValue, m_model.RowSize(dataRow)));
+        }
+    }
+
+    FocusGrid();
+}
+
+void CsvEditor::EditCurrentCell() {
+    CommitActiveCellEdit();
+    EditCell(m_grid->GetGridCursorRow(), m_grid->GetGridCursorCol());
+}
+
 void CsvEditor::HandleFirstRowAsHeaderCheckBox(wxCommandEvent& event) {
     SetFirstRowAsHeader(event.IsChecked());
     FocusGrid();
@@ -1781,6 +1830,11 @@ void CsvEditor::HandleGridKeyDown(wxKeyEvent& event) {
     const int keyCode = event.GetKeyCode();
     if ((keyCode == WXK_DELETE || keyCode == WXK_BACK) && !event.HasAnyModifiers()) {
         ClearSelection();
+        return;
+    }
+
+    if ((keyCode == 'E' || keyCode == 'e') && event.GetModifiers() == wxMOD_CMD) {
+        EditCurrentCell();
         return;
     }
 
@@ -1841,7 +1895,8 @@ void CsvEditor::HandleGridCellRightClick(wxGridEvent& event) {
     CommitActiveCellEdit();
     const int row = event.GetRow();
     const int col = event.GetCol();
-    if (row >= 0 && col >= 0 && row < m_grid->GetNumberRows() && col < m_grid->GetNumberCols()) {
+    const bool hasValidCell = row >= 0 && col >= 0 && row < m_grid->GetNumberRows() && col < m_grid->GetNumberCols();
+    if (hasValidCell) {
         if (!m_grid->IsInSelection(row, col)) {
             m_grid->SetGridCursor(row, col);
             m_grid->SelectBlock(row, col, row, col);
@@ -1849,6 +1904,9 @@ void CsvEditor::HandleGridCellRightClick(wxGridEvent& event) {
     }
 
     wxMenu menu;
+    wxMenuItem* editCellItem = menu.Append(wxID_ANY, _("Edit Cell..."));
+    editCellItem->Enable(hasValidCell);
+    menu.AppendSeparator();
     wxMenuItem* cutItem = menu.Append(wxID_CUT, wxGetStockLabel(wxID_CUT));
     wxMenuItem* copyItem = menu.Append(wxID_COPY, wxGetStockLabel(wxID_COPY));
     wxMenuItem* pasteItem = menu.Append(wxID_PASTE, wxGetStockLabel(wxID_PASTE));
@@ -1865,12 +1923,14 @@ void CsvEditor::HandleGridCellRightClick(wxGridEvent& event) {
     pasteItem->Enable(CanPaste());
     clearItem->Enable(CanCut());
 
+    const auto HandleMenuEditCell = [this, row, col](wxCommandEvent&) { EditCell(row, col); };
     const auto HandleMenuCut = [this](wxCommandEvent&) { Cut(); };
     const auto HandleMenuCopy = [this](wxCommandEvent&) { Copy(); };
     const auto HandleMenuPaste = [this](wxCommandEvent&) { Paste(); };
     const auto HandleMenuClear = [this](wxCommandEvent&) { ClearSelection(); };
     const auto HandleMenuAutoSizeCols = [this](wxCommandEvent&) { AutoSizeColumns(); };
 
+    menu.Bind(wxEVT_MENU, HandleMenuEditCell, editCellItem->GetId());
     menu.Bind(wxEVT_MENU, HandleMenuCut, cutItem->GetId());
     menu.Bind(wxEVT_MENU, HandleMenuCopy, copyItem->GetId());
     menu.Bind(wxEVT_MENU, HandleMenuPaste, pasteItem->GetId());
