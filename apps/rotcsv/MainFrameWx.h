@@ -53,14 +53,13 @@ class MainFrameWx : public wxFrame
 		wxMenu* m_viewMenu;
 		wxMenu* m_themeSubmenu;
 		wxMenu* m_settingsMenu;
-		wxMenu* m_bookmarksMenu;
 		wxMenu* m_helpMenu;
 		wxToolBar* toolBar;
 		wxToolBarToolBase* m_fileOpenTool;
 		wxToolBarToolBase* m_newFileTool;
+		wxToolBarToolBase* m_editTool;
 		wxToolBarToolBase* m_saveTool;
 		wxToolBarToolBase* m_saveAsTool;
-		wxToolBarToolBase* m_editTool;
 		wxStatusBar* statusBar;
 
 	public:

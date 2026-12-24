@@ -3,12 +3,14 @@
 #include <wx/filename.h>
 #include <wx/string.h>
 
+#include <concepts>
 #include <cstddef>
 #include <filesystem>
 #include <format>
 #include <iostream>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 
 class wxFindDialogEvent;
@@ -69,6 +71,19 @@ void WriteLogLine(std::ostream& stream, const std::string& line);
 
 void printCppVersion();
 std::string trimToStdString(const wxString& str);
+
+/** Returns true when @p text contains CR ('\\r') or LF ('\\n'). */
+[[nodiscard]] bool ContainsLineBreak(std::string_view text) noexcept;
+
+/**
+ * Returns true when @p text contains CR ('\\r') or LF ('\\n').
+ * Constrained to exact wxString so std::string and string literals resolve
+ * unambiguously to the std::string_view overload.
+ */
+template <std::same_as<wxString> T>
+[[nodiscard]] bool ContainsLineBreak(const T& text) {
+    return text.Find('\n') != wxNOT_FOUND || text.Find('\r') != wxNOT_FOUND;
+}
 
 /** Returns true when wxWidgets is using the macOS port. */
 [[nodiscard]] bool IsMacOsPlatform();

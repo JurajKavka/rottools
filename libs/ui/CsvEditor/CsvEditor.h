@@ -19,6 +19,7 @@
 
 class CsvEditCommand;
 class CsvGridTable;
+class KeyboardBindings;
 class wxButton;
 class wxCheckBox;
 class wxCommandEvent;
@@ -26,7 +27,6 @@ class wxFont;
 class wxGrid;
 class wxGridEvent;
 class wxGridRangeSelectEvent;
-class wxKeyEvent;
 class wxMenu;
 class wxStaticText;
 class wxTextCtrl;
@@ -182,6 +182,8 @@ class CsvEditor : public wxPanel {
     void AppendColumn();
     void DeleteSelectedColumns();
     void AutoSizeColumns();
+    void EditCell(int viewRow, int col);
+    void EditCurrentCell();
 
     void Undo();
     void Redo();
@@ -225,6 +227,9 @@ class CsvEditor : public wxPanel {
     wxStaticText* m_summaryLabel = nullptr;
     wxGrid* m_grid = nullptr;
     CsvGridTable* m_table = nullptr;
+    std::unique_ptr<KeyboardBindings> m_keyboardBindings;
+    int m_clearSelectionCommandId = wxID_NONE;
+    int m_editCellCommandId = wxID_NONE;
 
     CsvTableModel m_model;
     bool m_firstRowAsHeader = true;
@@ -237,9 +242,12 @@ class CsvEditor : public wxPanel {
 
     int m_defaultColLabelHeight = 0;
     int m_defaultRowHeight = 0;
+    bool m_cellEditorDialogOpen = false;
+    bool m_deferredWatcherChange = false;
 
     [[nodiscard]] bool HasHeaderRow() const noexcept;
     [[nodiscard]] int GetViewRowCount() const noexcept;
+    [[nodiscard]] bool IsValidViewCell(int viewRow, int col) const;
     [[nodiscard]] std::size_t ViewRowToDataRow(int viewRow) const noexcept;
     [[nodiscard]] std::optional<int> DataRowToViewRow(std::size_t dataRow) const noexcept;
     [[nodiscard]] wxString GetCellWxString(std::size_t dataRow, std::size_t col) const;
@@ -249,6 +257,7 @@ class CsvEditor : public wxPanel {
     [[nodiscard]] bool LoadCsvTextInternal(const wxString& text, LoadBehavior loadBehavior, bool resetHeaderToDefault,
                                            std::size_t* errorRecordNumber);
     void ApplyFirstRowAsHeaderState(bool enabled);
+    void SetGridShortcutsEnabled(bool enabled);
     void CommitActiveCellEdit();
     void ApplyCommand(std::unique_ptr<CsvEditCommand> command);
     void FinishUndoRedo(const CsvCommandOutcome& outcome);
@@ -256,6 +265,8 @@ class CsvEditor : public wxPanel {
     void ReplaceRowsWithCommand(std::vector<std::vector<std::string>> rows, std::size_t columnCount);
     void ResetTableModel(std::vector<std::vector<std::string>> rows, std::size_t columnCount,
                          LoadBehavior loadBehavior);
+    void UpdateRowHeight(int viewRow);
+    void UpdateSampleRowHeights();
     void UpdateColumnLabels();
     void UpdateSummaryLabel();
     void UpdateActionButtons();
@@ -275,6 +286,9 @@ class CsvEditor : public wxPanel {
     void InsertColsAt(std::size_t colPos, std::size_t count);
     void DeleteColumns(const std::vector<int>& cols);
     void RenameHeaderColumn(int col);
+    [[nodiscard]] wxString FormatCellEditorTitle(int viewRow, int col) const;
+    [[nodiscard]] bool CellHasLineBreak(int viewRow, int col) const;
+    [[nodiscard]] bool ShouldOpenExternalCellEditor(int viewRow, int col) const;
     void PasteRangeAt(int startViewRow, int startCol, const std::vector<std::vector<std::string>>& values);
 
     void HandleFirstRowAsHeaderCheckBox(wxCommandEvent& event);
@@ -282,11 +296,15 @@ class CsvEditor : public wxPanel {
     void HandleDeleteRowClick(wxCommandEvent& event);
     void HandleAddColClick(wxCommandEvent& event);
     void HandleDeleteColClick(wxCommandEvent& event);
-    void HandleGridKeyDown(wxKeyEvent& event);
+    void HandleClearSelectionCommand(wxCommandEvent& event);
+    void HandleEditCellCommand(wxCommandEvent& event);
+    void HandleGridCellLeftDoubleClick(wxGridEvent& event);
     void HandleGridCellRightClick(wxGridEvent& event);
     void HandleGridLabelRightClick(wxGridEvent& event);
     void HandleGridLabelLeftDoubleClick(wxGridEvent& event);
     void HandleGridSelectCell(wxGridEvent& event);
     void HandleGridRangeSelected(wxGridRangeSelectEvent& event);
     void HandleGridCellChanged(wxGridEvent& event);
+    void HandleGridEditorShown(wxGridEvent& event);
+    void HandleGridEditorHidden(wxGridEvent& event);
 };

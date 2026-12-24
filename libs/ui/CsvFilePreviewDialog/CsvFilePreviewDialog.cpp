@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <string_view>
 
+#include "HelperFunctions.h"
+
 namespace {
 // Sample the first 200 records when sizing columns so large files open faster.
 constexpr int kRowsToMeasure = 200;
@@ -84,7 +86,7 @@ void CsvFilePreviewDialog::PopulateGrid(const CsvResult& csv) {
             const auto& field = fields[col];
             const wxString value = wxString::FromUTF8(field.data(), field.size());
             m_grid1->SetCellValue(row, col, value);
-            multiline = multiline || field.find('\n') != std::string::npos;
+            multiline = multiline || ContainsLineBreak(field);
             if (row == 0) {
                 m_firstRecord[col] = value;
             }

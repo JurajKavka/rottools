@@ -35,9 +35,15 @@ int main() {
     passed = Check(!FindTextMatch(sample, "cat", {.backwards = true}, 0).has_value(),
                    "backwards search at index 0 returns nullopt") &&
              passed;
+    passed = Check(!ContainsLineBreak("single line"), "plain string literal has no line break") && passed;
+    passed = Check(ContainsLineBreak(std::string("line1\nline2")), "std::string with LF has line break") && passed;
+    passed =
+        Check(ContainsLineBreak(std::string_view("line1\rline2")), "std::string_view with CR has line break") && passed;
+    passed = Check(!ContainsLineBreak(wxString("single line")), "wxString without line break") && passed;
+    passed = Check(ContainsLineBreak(wxString("line1\r\nline2")), "wxString with CRLF has line break") && passed;
     if (!passed) {
         return 1;
     }
-    printLog("FindTextMatch smoke checks passed.");
+    printLog("HelperFunctions smoke checks passed.");
     return 0;
 }

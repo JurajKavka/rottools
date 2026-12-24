@@ -1,9 +1,11 @@
 #pragma once
 
 #include <wx/accel.h>
+#include <wx/weakref.h>
 #include <wx/window.h>
 
 #include <chrono>
+#include <initializer_list>
 #include <map>
 #include <optional>
 #include <vector>
@@ -17,12 +19,19 @@ enum class KeyboardOperation {
     Cut,
     Copy,
     Paste,
-    Cancel
+    Undo,
+    Redo,
+    SelectAll,
+    ConfirmEdit,
+    Cancel,
+    EditCell,
+    ClearSelection,
 };
 enum class FileBrowserKeyboardLayout { MacOsStyle, LinuxStyle };
 
-// Owns the accelerator table of a window for its lifetime. The window must
-// outlive this object; pass any other entries needed by the window here.
+// Owns the accelerator table of a window for its lifetime and restores the
+// previous table on destruction if the window is still alive. Pass any other
+// entries needed by the window here.
 class KeyboardBindings {
    public:
     explicit KeyboardBindings(wxWindow& window, std::vector<wxAcceleratorEntry> otherEntries = {});
@@ -34,6 +43,7 @@ class KeyboardBindings {
     // operation was already registered.
     int RegisterEvent(KeyboardOperation operation);
     void SetEnabled(KeyboardOperation operation, bool enabled);
+    void SetEnabled(std::initializer_list<KeyboardOperation> operations, bool enabled);
     void SetFileBrowserLayout(FileBrowserKeyboardLayout fileBrowserlayout);
     // Returns the primary shortcut for a registered operation, for menu labels.
     [[nodiscard]] wxString GetShortcutText(KeyboardOperation operation) const;
@@ -46,24 +56,16 @@ class KeyboardBindings {
    private:
     struct Binding {
         int id = wxID_NONE;
+        wxWindowIDRef ownedId;
         bool enabled = true;
     };
 
-    struct CommandIds {
-        wxWindowIDRef open{wxWindow::NewControlId()};
-        wxWindowIDRef openParent{wxWindow::NewControlId()};
-        wxWindowIDRef rename{wxWindow::NewControlId()};
-        wxWindowIDRef trash{wxWindow::NewControlId()};
-        wxWindowIDRef permanentDelete{wxWindow::NewControlId()};
-    };
-
     void UpdateTable();
-    [[nodiscard]] wxAcceleratorEntry GetPrimaryEntry(KeyboardOperation operation, int id) const;
+    [[nodiscard]] std::vector<wxAcceleratorEntry> GetEntries(KeyboardOperation operation, int id) const;
 
-    wxWindow& m_window;
+    wxWeakRef<wxWindow> m_window;
     wxAcceleratorTable m_originalTable;
     std::vector<wxAcceleratorEntry> m_otherEntries;
-    CommandIds m_commandIds;
     std::map<KeyboardOperation, Binding> m_bindings;
     wxString m_typeAheadPrefix;
     std::chrono::steady_clock::time_point m_lastTypeAheadKey;
