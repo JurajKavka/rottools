@@ -16,18 +16,16 @@ CsvCellEditorDialogWx::CsvCellEditorDialogWx( wxWindow* parent, wxWindowID id, c
 	wxBoxSizer* bSizer1;
 	bSizer1 = new wxBoxSizer( wxVERTICAL );
 
+	m_toolBar1 = new wxToolBar( this, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxTB_HORIZONTAL );
+	m_wordWrapCheckBox = new wxCheckBox( m_toolBar1, wxID_ANY, _("Word Wrap"), wxDefaultPosition, wxDefaultSize, 0 );
+	m_wordWrapCheckBox->SetValue(true);
+	m_toolBar1->AddControl( m_wordWrapCheckBox );
+	m_toolBar1->Realize();
+
+	bSizer1->Add( m_toolBar1, 0, wxEXPAND, 5 );
+
 	wxBoxSizer* mainSizer;
 	mainSizer = new wxBoxSizer( wxVERTICAL );
-
-	wxBoxSizer* controlsSizer;
-	controlsSizer = new wxBoxSizer( wxHORIZONTAL );
-
-	m_wordWrapCheckBox = new wxCheckBox( this, wxID_ANY, _("Word Wrap"), wxDefaultPosition, wxDefaultSize, 0 );
-	m_wordWrapCheckBox->SetValue(true);
-	controlsSizer->Add( m_wordWrapCheckBox, 0, wxALIGN_CENTER_VERTICAL, 0 );
-
-
-	mainSizer->Add( controlsSizer, 0, wxBOTTOM|wxEXPAND, 8 );
 
 	m_editorSizer = new wxBoxSizer( wxVERTICAL );
 
@@ -44,7 +42,7 @@ CsvCellEditorDialogWx::CsvCellEditorDialogWx( wxWindow* parent, wxWindowID id, c
 	mainSizer->Add( m_stdDialogSizer, 0, wxEXPAND, 0 );
 
 
-	bSizer1->Add( mainSizer, 1, wxALL|wxEXPAND, 12 );
+	bSizer1->Add( mainSizer, 1, wxALL|wxEXPAND, 4 );
 
 
 	this->SetSizer( bSizer1 );

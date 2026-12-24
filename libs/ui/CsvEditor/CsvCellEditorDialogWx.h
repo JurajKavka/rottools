@@ -16,6 +16,7 @@
 #include <wx/font.h>
 #include <wx/colour.h>
 #include <wx/settings.h>
+#include <wx/toolbar.h>
 #include <wx/sizer.h>
 #include <wx/button.h>
 #include <wx/dialog.h>
@@ -30,6 +31,7 @@ class CsvCellEditorDialogWx : public wxDialog
 	private:
 
 	protected:
+		wxToolBar* m_toolBar1;
 		wxCheckBox* m_wordWrapCheckBox;
 		wxBoxSizer* m_editorSizer;
 		wxStdDialogButtonSizer* m_stdDialogSizer;
