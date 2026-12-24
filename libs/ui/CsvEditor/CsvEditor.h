@@ -239,6 +239,8 @@ class CsvEditor : public wxPanel {
 
     int m_defaultColLabelHeight = 0;
     int m_defaultRowHeight = 0;
+    bool m_cellEditorDialogOpen = false;
+    bool m_deferredWatcherChange = false;
 
     [[nodiscard]] bool HasHeaderRow() const noexcept;
     [[nodiscard]] int GetViewRowCount() const noexcept;
@@ -259,6 +261,8 @@ class CsvEditor : public wxPanel {
     void ReplaceRowsWithCommand(std::vector<std::vector<std::string>> rows, std::size_t columnCount);
     void ResetTableModel(std::vector<std::vector<std::string>> rows, std::size_t columnCount,
                          LoadBehavior loadBehavior);
+    void UpdateRowHeight(int viewRow);
+    void UpdateSampleRowHeights();
     void UpdateColumnLabels();
     void UpdateSummaryLabel();
     void UpdateActionButtons();

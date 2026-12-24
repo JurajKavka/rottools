@@ -31,6 +31,7 @@ constexpr int kMaxContentWidthDip = 320;
 constexpr int kCellPaddingDip = 24;
 constexpr int kCellOverflowPaddingDip = 8;
 constexpr int kMaxLabelHeightDip = 96;
+constexpr int kMaxRowHeightDip = 120;
 constexpr std::size_t kDefaultNewDocumentRows = 2;
 constexpr std::size_t kDefaultNewDocumentCols = 3;
 
@@ -114,6 +115,23 @@ void SendGridTableMessage(wxGrid* grid, wxGridTableBase* table, int id, int extr
     wxGridTableMessage message(table, id, extraInt1, extraInt2);
     grid->ProcessTableMessage(message);
 }
+
+class ScopedFlag final {
+   public:
+    explicit ScopedFlag(bool& target) noexcept : m_flag(target) {
+        m_flag = true;
+    }
+
+    ~ScopedFlag() {
+        m_flag = false;
+    }
+
+    ScopedFlag(const ScopedFlag&) = delete;
+    ScopedFlag& operator=(const ScopedFlag&) = delete;
+
+   private:
+    bool& m_flag;
+};
 
 class WxCsvGridObserver final : public CsvTableObserver {
    public:
@@ -641,11 +659,7 @@ void CsvEditor::SetFirstRowAsHeader(bool enabled) {
             SendGridTableMessage(m_grid, m_table, wxGRIDTABLE_NOTIFY_ROWS_DELETED, 0, 1);
         } else {
             SendGridTableMessage(m_grid, m_table, wxGRIDTABLE_NOTIFY_ROWS_INSERTED, 0, 1);
-            if (!m_model.IsEmpty() && std::ranges::any_of(m_model.Row(0), [](const std::string& cell) {
-                    return cell.find('\n') != std::string::npos;
-                })) {
-                m_grid->AutoSizeRow(0, false);
-            }
+            UpdateRowHeight(0);
         }
         UpdateColumnLabels();
         m_grid->ForceRefresh();
@@ -871,8 +885,13 @@ void CsvEditor::Undo() {
         const wxGridUpdateLocker updates(m_grid);
         WxCsvGridObserver observer(m_grid, m_table, m_firstRowAsHeader);
         outcome = m_undoManager.Undo(m_model, observer);
-        if (outcome.has_value() && outcome->affectsFirstRowOrColumns) {
-            UpdateColumnLabels();
+        if (outcome.has_value()) {
+            if (outcome->affectsFirstRowOrColumns) {
+                UpdateColumnLabels();
+            }
+            if (const std::optional<int> affectedRow = DataRowToViewRow(outcome->preferredFocusCell.dataRow)) {
+                UpdateRowHeight(*affectedRow);
+            }
         }
         m_grid->ForceRefresh();
     }
@@ -898,8 +917,13 @@ void CsvEditor::Redo() {
         const wxGridUpdateLocker updates(m_grid);
         WxCsvGridObserver observer(m_grid, m_table, m_firstRowAsHeader);
         outcome = m_undoManager.Redo(m_model, observer);
-        if (outcome.has_value() && outcome->affectsFirstRowOrColumns) {
-            UpdateColumnLabels();
+        if (outcome.has_value()) {
+            if (outcome->affectsFirstRowOrColumns) {
+                UpdateColumnLabels();
+            }
+            if (const std::optional<int> affectedRow = DataRowToViewRow(outcome->preferredFocusCell.dataRow)) {
+                UpdateRowHeight(*affectedRow);
+            }
         }
         m_grid->ForceRefresh();
     }
@@ -1307,6 +1331,7 @@ void CsvEditor::SetTableFont(const wxFont& font) {
     const int rowHeight = std::max(m_defaultRowHeight, dc.GetCharHeight() + FromDIP(8));
     m_grid->SetDefaultRowSize(rowHeight, true);
     AutoSizeColumns();
+    UpdateSampleRowHeights();
     m_grid->ForceRefresh();
 }
 
@@ -1327,6 +1352,10 @@ std::size_t CsvEditor::GetColumnCount() const noexcept {
 }
 
 void CsvEditor::HandleDocumentWatcherChange() {
+    if (m_cellEditorDialogOpen) {
+        m_deferredWatcherChange = true;
+        return;
+    }
     if (!m_currentFile.IsOk()) {
         return;
     }
@@ -1403,6 +1432,9 @@ void CsvEditor::ApplyCommand(std::unique_ptr<CsvEditCommand> command) {
         if (outcome.affectsFirstRowOrColumns) {
             UpdateColumnLabels();
         }
+        if (const std::optional<int> affectedRow = DataRowToViewRow(outcome.preferredFocusCell.dataRow)) {
+            UpdateRowHeight(*affectedRow);
+        }
         m_grid->ForceRefresh();
     }
     FinishUndoRedo(outcome);
@@ -1445,6 +1477,7 @@ void CsvEditor::ReplaceRowsWithCommand(std::vector<std::vector<std::string>> row
         if (wasEmptyCols && m_model.ColumnCount() > 0) {
             AutoSizeColumns();
         }
+        UpdateSampleRowHeights();
         UpdateColumnLabels();
         m_grid->ForceRefresh();
     }
@@ -1472,15 +1505,6 @@ void CsvEditor::ResetTableModel(std::vector<std::vector<std::string>> rows, std:
         if (loadBehavior == LoadBehavior::ResetToTop) {
             m_grid->ClearSelection();
             AutoSizeColumns();
-            const int sampleRows = std::min(newViewRows, kRowsToMeasure);
-            for (int viewRow = 0; viewRow < sampleRows; ++viewRow) {
-                const std::size_t dataRow = ViewRowToDataRow(viewRow);
-                const bool multiline = std::ranges::any_of(
-                    m_model.Row(dataRow), [](const std::string& cell) { return cell.find('\n') != std::string::npos; });
-                if (multiline) {
-                    m_grid->AutoSizeRow(viewRow, false);
-                }
-            }
             if (newViewRows > 0 && newCols > 0) {
                 m_grid->SetGridCursor(0, 0);
                 m_grid->MakeCellVisible(0, 0);
@@ -1489,12 +1513,67 @@ void CsvEditor::ResetTableModel(std::vector<std::vector<std::string>> rows, std:
             m_grid->SetGridCursor(std::min(prevCursorRow, newViewRows - 1), std::min(prevCursorCol, newCols - 1));
         }
 
+        UpdateSampleRowHeights();
+
         UpdateColumnLabels();
         m_grid->ForceRefresh();
     }
 
     UpdateSummaryLabel();
     UpdateActionButtons();
+}
+
+void CsvEditor::UpdateSampleRowHeights() {
+    const int sampleRows = std::min(m_grid->GetNumberRows(), kRowsToMeasure);
+    for (int viewRow = 0; viewRow < sampleRows; ++viewRow) {
+        UpdateRowHeight(viewRow);
+    }
+}
+
+void CsvEditor::UpdateRowHeight(int viewRow) {
+    if (viewRow < 0 || viewRow >= m_grid->GetNumberRows()) {
+        return;
+    }
+
+    const std::size_t dataRow = ViewRowToDataRow(viewRow);
+    if (dataRow >= m_model.RowCount()) {
+        return;
+    }
+
+    const int defaultHeight = std::max(m_defaultRowHeight, m_grid->GetDefaultRowSize());
+    const auto& row = m_model.Row(dataRow);
+    const bool multiline = std::ranges::any_of(row, [](const std::string& cell) {
+        return cell.find('\n') != std::string::npos || cell.find('\r') != std::string::npos;
+    });
+    if (!multiline) {
+        if (m_grid->GetRowSize(viewRow) != defaultHeight) {
+            m_grid->SetRowSize(viewRow, defaultHeight);
+        }
+        return;
+    }
+
+    const int maximumHeight = std::max(defaultHeight, m_grid->FromDIP(kMaxRowHeightDip));
+    const int padding = m_grid->FromDIP(8);
+    wxClientDC textDC(m_grid);
+    textDC.SetFont(m_grid->GetDefaultCellFont());
+    int targetHeight = defaultHeight;
+    for (const std::string& cell : row) {
+        if (cell.find('\n') == std::string::npos && cell.find('\r') == std::string::npos) {
+            continue;
+        }
+        wxString value = wxString::FromUTF8(cell.data(), cell.size());
+        value.Replace("\r\n", "\n");
+        value.Replace("\r", "\n");
+        const int height = textDC.GetMultiLineTextExtent(value).GetHeight() + padding;
+        targetHeight = std::clamp(height, targetHeight, maximumHeight);
+        if (targetHeight >= maximumHeight) {
+            break;
+        }
+    }
+
+    if (m_grid->GetRowSize(viewRow) != targetHeight) {
+        m_grid->SetRowSize(viewRow, targetHeight);
+    }
 }
 
 void CsvEditor::UpdateColumnLabels() {
@@ -1774,6 +1853,10 @@ wxString CsvEditor::FormatCellEditorTitle(int viewRow, int col) const {
 }
 
 void CsvEditor::EditCell(int viewRow, int col) {
+    if (m_cellEditorDialogOpen) {
+        return;
+    }
+
     CommitActiveCellEdit();
     if (!IsValidViewCell(viewRow, col)) {
         return;
@@ -1788,16 +1871,26 @@ void CsvEditor::EditCell(int viewRow, int col) {
     const std::string oldValue = m_model.GetCellUtf8(dataRow, colIdx);
     const wxString initialText = wxString::FromUTF8(oldValue.data(), oldValue.size());
 
-    CsvCellEditorDialog dialog(this, FormatCellEditorTitle(viewRow, col), initialText, GetTableFont());
-    if (dialog.ShowModal() == wxID_OK) {
-        const std::string newValue = ToUtf8(dialog.GetText());
-        if (oldValue != newValue) {
-            ApplyCommand(
-                std::make_unique<CsvSetCellCommand>(dataRow, colIdx, oldValue, newValue, m_model.RowSize(dataRow)));
+    {
+        const ScopedFlag dialogGuard(m_cellEditorDialogOpen);
+        CsvCellEditorDialog dialog(this, FormatCellEditorTitle(viewRow, col), initialText, GetTableFont());
+        if (dialog.ShowModal() == wxID_OK) {
+            const std::string newValue = ToUtf8(dialog.GetText());
+            if (oldValue != newValue) {
+                ApplyCommand(
+                    std::make_unique<CsvSetCellCommand>(dataRow, colIdx, oldValue, newValue, m_model.RowSize(dataRow)));
+            }
         }
     }
 
-    FocusGrid();
+    if (m_deferredWatcherChange && !IsBeingDeleted()) {
+        m_deferredWatcherChange = false;
+        HandleDocumentWatcherChange();
+    }
+
+    if (!IsBeingDeleted()) {
+        FocusGrid();
+    }
 }
 
 void CsvEditor::EditCurrentCell() {
@@ -2073,15 +2166,7 @@ void CsvEditor::HandleGridRangeSelected(wxGridRangeSelectEvent& event) {
 }
 
 void CsvEditor::HandleGridCellChanged(wxGridEvent& event) {
-    const int viewRow = event.GetRow();
-    if (viewRow >= 0 && viewRow < m_grid->GetNumberRows()) {
-        const std::size_t dataRow = ViewRowToDataRow(viewRow);
-        if (dataRow < m_model.RowCount() &&
-            std::ranges::any_of(
-                m_model.Row(dataRow), [](const std::string& cell) { return cell.find('\n') != std::string::npos; })) {
-            m_grid->AutoSizeRow(viewRow, false);
-        }
-    }
+    UpdateRowHeight(event.GetRow());
     event.Skip();
 }
 

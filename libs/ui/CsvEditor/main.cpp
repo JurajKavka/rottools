@@ -44,9 +44,13 @@ class CsvEditorTestFrame final : public wxFrame {
 
         m_editor->LoadCsvText(
             "Name,Role,Score,Notes\n"
-            "Alice,Engineer,98.5,\"Loves CSV, quotes \"\"ok\"\"\"\n"
-            "Bob,Designer,91.0,\"Two\nlines\"\n"
-            "Carol,Analyst,88.25,Ready\n");
+            "Alice,Engineer,98.5,\"This is a deliberately long single-line note that overflows the maximum auto-sized "
+            "column width so double-clicking it opens the cell editor dialog automatically.\"\n"
+            "Bob,Designer,91.0,\"Line 1: loves CSV, commas, and \"\"quoted\"\" text\n"
+            "Line 2: second paragraph\nLine 3: third line\"\n"
+            "Carol,Analyst,88.25,Ready\n"
+            "Dave,Writer,95.0,\"Line 1\nLine 2\nLine 3\nLine 4\nLine 5\nLine 6\nLine 7\nLine 8\nLine 9\n"
+            "Line 10 (capped row height)\"\n");
 
         auto* sizer = new wxBoxSizer(wxVERTICAL);
         sizer->Add(m_editor, 1, wxEXPAND);
