@@ -29,6 +29,7 @@ constexpr int kRowsToMeasure = 200;
 constexpr int kMinColumnWidthDip = 96;
 constexpr int kMaxContentWidthDip = 320;
 constexpr int kCellPaddingDip = 24;
+constexpr int kCellOverflowPaddingDip = 8;
 constexpr int kMaxLabelHeightDip = 96;
 constexpr std::size_t kDefaultNewDocumentRows = 2;
 constexpr std::size_t kDefaultNewDocumentCols = 3;
@@ -268,12 +269,14 @@ CsvEditor::CsvEditor(wxWindow* parent, Callbacks callbacks) : wxPanel(parent), m
     m_deleteColButton->Bind(wxEVT_BUTTON, &CsvEditor::HandleDeleteColClick, this);
 
     m_grid->Bind(wxEVT_KEY_DOWN, &CsvEditor::HandleGridKeyDown, this);
+    m_grid->Bind(wxEVT_GRID_CELL_LEFT_DCLICK, &CsvEditor::HandleGridCellLeftDoubleClick, this);
     m_grid->Bind(wxEVT_GRID_CELL_RIGHT_CLICK, &CsvEditor::HandleGridCellRightClick, this);
     m_grid->Bind(wxEVT_GRID_LABEL_RIGHT_CLICK, &CsvEditor::HandleGridLabelRightClick, this);
     m_grid->Bind(wxEVT_GRID_LABEL_LEFT_DCLICK, &CsvEditor::HandleGridLabelLeftDoubleClick, this);
     m_grid->Bind(wxEVT_GRID_SELECT_CELL, &CsvEditor::HandleGridSelectCell, this);
     m_grid->Bind(wxEVT_GRID_RANGE_SELECTED, &CsvEditor::HandleGridRangeSelected, this);
     m_grid->Bind(wxEVT_GRID_CELL_CHANGED, &CsvEditor::HandleGridCellChanged, this);
+    m_grid->Bind(wxEVT_GRID_EDITOR_SHOWN, &CsvEditor::HandleGridEditorShown, this);
 
     UpdateSummaryLabel();
     UpdateActionButtons();
@@ -286,12 +289,14 @@ CsvEditor::~CsvEditor() {
             m_grid->DisableCellEditControl();
         }
         m_grid->Unbind(wxEVT_KEY_DOWN, &CsvEditor::HandleGridKeyDown, this);
+        m_grid->Unbind(wxEVT_GRID_CELL_LEFT_DCLICK, &CsvEditor::HandleGridCellLeftDoubleClick, this);
         m_grid->Unbind(wxEVT_GRID_CELL_RIGHT_CLICK, &CsvEditor::HandleGridCellRightClick, this);
         m_grid->Unbind(wxEVT_GRID_LABEL_RIGHT_CLICK, &CsvEditor::HandleGridLabelRightClick, this);
         m_grid->Unbind(wxEVT_GRID_LABEL_LEFT_DCLICK, &CsvEditor::HandleGridLabelLeftDoubleClick, this);
         m_grid->Unbind(wxEVT_GRID_SELECT_CELL, &CsvEditor::HandleGridSelectCell, this);
         m_grid->Unbind(wxEVT_GRID_RANGE_SELECTED, &CsvEditor::HandleGridRangeSelected, this);
         m_grid->Unbind(wxEVT_GRID_CELL_CHANGED, &CsvEditor::HandleGridCellChanged, this);
+        m_grid->Unbind(wxEVT_GRID_EDITOR_SHOWN, &CsvEditor::HandleGridEditorShown, this);
     }
     DestroyChildren();
     m_firstRowAsHeaderCheckBox = nullptr;
@@ -310,6 +315,10 @@ bool CsvEditor::HasHeaderRow() const noexcept {
 
 int CsvEditor::GetViewRowCount() const noexcept {
     return GetCsvViewRowCount(m_model.RowCount(), m_firstRowAsHeader);
+}
+
+bool CsvEditor::IsValidViewCell(int viewRow, int col) const {
+    return viewRow >= 0 && col >= 0 && viewRow < m_grid->GetNumberRows() && col < m_grid->GetNumberCols();
 }
 
 std::size_t CsvEditor::ViewRowToDataRow(int viewRow) const noexcept {
@@ -1156,7 +1165,7 @@ wxString CsvEditor::GetSelectedText() const {
     }
     const int row = m_grid->GetGridCursorRow();
     const int col = m_grid->GetGridCursorCol();
-    if (row >= 0 && col >= 0 && row < m_grid->GetNumberRows() && col < m_grid->GetNumberCols()) {
+    if (IsValidViewCell(row, col)) {
         return m_table->GetValue(row, col);
     }
     return {};
@@ -1766,7 +1775,7 @@ wxString CsvEditor::FormatCellEditorTitle(int viewRow, int col) const {
 
 void CsvEditor::EditCell(int viewRow, int col) {
     CommitActiveCellEdit();
-    if (viewRow < 0 || col < 0 || viewRow >= m_grid->GetNumberRows() || col >= m_grid->GetNumberCols()) {
+    if (!IsValidViewCell(viewRow, col)) {
         return;
     }
 
@@ -1794,6 +1803,50 @@ void CsvEditor::EditCell(int viewRow, int col) {
 void CsvEditor::EditCurrentCell() {
     CommitActiveCellEdit();
     EditCell(m_grid->GetGridCursorRow(), m_grid->GetGridCursorCol());
+}
+
+bool CsvEditor::CellHasLineBreak(int viewRow, int col) const {
+    if (!IsValidViewCell(viewRow, col)) {
+        return false;
+    }
+
+    const std::size_t dataRow = ViewRowToDataRow(viewRow);
+    const std::size_t colIdx = static_cast<std::size_t>(col);
+    if (dataRow >= m_model.RowCount() || colIdx >= m_model.ColumnCount()) {
+        return false;
+    }
+
+    const std::string cellContentUtf8 = m_model.GetCellUtf8(dataRow, colIdx);
+    return cellContentUtf8.find('\n') != std::string::npos || cellContentUtf8.find('\r') != std::string::npos;
+}
+
+bool CsvEditor::ShouldOpenExternalCellEditor(int viewRow, int col) const {
+    if (!IsValidViewCell(viewRow, col)) {
+        return false;
+    }
+
+    const std::size_t dataRow = ViewRowToDataRow(viewRow);
+    const std::size_t colIdx = static_cast<std::size_t>(col);
+    if (dataRow >= m_model.RowCount() || colIdx >= m_model.ColumnCount()) {
+        return false;
+    }
+
+    const std::string cellContentUtf8 = m_model.GetCellUtf8(dataRow, colIdx);
+    if (cellContentUtf8.empty()) {
+        return false;
+    }
+    if (cellContentUtf8.find('\n') != std::string::npos || cellContentUtf8.find('\r') != std::string::npos) {
+        return true;
+    }
+
+    const wxString value = wxString::FromUTF8(cellContentUtf8.data(), cellContentUtf8.size());
+    wxClientDC textDC(m_grid);
+    textDC.SetFont(m_grid->GetDefaultCellFont());
+    const wxSize extent = textDC.GetMultiLineTextExtent(value);
+    const int horizontalPadding = m_grid->FromDIP(kCellOverflowPaddingDip);
+    const int availableWidth = m_grid->GetColSize(col) - horizontalPadding;
+    const int availableHeight = m_grid->GetRowSize(viewRow);
+    return extent.GetWidth() > availableWidth || extent.GetHeight() > availableHeight;
 }
 
 void CsvEditor::HandleFirstRowAsHeaderCheckBox(wxCommandEvent& event) {
@@ -1835,6 +1888,26 @@ void CsvEditor::HandleGridKeyDown(wxKeyEvent& event) {
 
     if ((keyCode == 'E' || keyCode == 'e') && event.GetModifiers() == wxMOD_CMD) {
         EditCurrentCell();
+        return;
+    }
+
+    if (keyCode == WXK_F2 && !event.HasAnyModifiers() &&
+        CellHasLineBreak(m_grid->GetGridCursorRow(), m_grid->GetGridCursorCol())) {
+        EditCurrentCell();
+        return;
+    }
+
+    event.Skip();
+}
+
+void CsvEditor::HandleGridCellLeftDoubleClick(wxGridEvent& event) {
+    const int row = event.GetRow();
+    const int col = event.GetCol();
+    if (ShouldOpenExternalCellEditor(row, col)) {
+        CommitActiveCellEdit();
+        m_grid->SetGridCursor(row, col);
+        m_grid->SelectBlock(row, col, row, col);
+        EditCell(row, col);
         return;
     }
 
@@ -1895,7 +1968,7 @@ void CsvEditor::HandleGridCellRightClick(wxGridEvent& event) {
     CommitActiveCellEdit();
     const int row = event.GetRow();
     const int col = event.GetCol();
-    const bool hasValidCell = row >= 0 && col >= 0 && row < m_grid->GetNumberRows() && col < m_grid->GetNumberCols();
+    const bool hasValidCell = IsValidViewCell(row, col);
     if (hasValidCell) {
         if (!m_grid->IsInSelection(row, col)) {
             m_grid->SetGridCursor(row, col);
@@ -2009,5 +2082,17 @@ void CsvEditor::HandleGridCellChanged(wxGridEvent& event) {
             m_grid->AutoSizeRow(viewRow, false);
         }
     }
+    event.Skip();
+}
+
+void CsvEditor::HandleGridEditorShown(wxGridEvent& event) {
+    const int row = event.GetRow();
+    const int col = event.GetCol();
+    if (CellHasLineBreak(row, col)) {
+        event.Veto();
+        CallAfter([this, row, col]() { EditCell(row, col); });
+        return;
+    }
+
     event.Skip();
 }

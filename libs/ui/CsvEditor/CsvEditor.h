@@ -242,6 +242,7 @@ class CsvEditor : public wxPanel {
 
     [[nodiscard]] bool HasHeaderRow() const noexcept;
     [[nodiscard]] int GetViewRowCount() const noexcept;
+    [[nodiscard]] bool IsValidViewCell(int viewRow, int col) const;
     [[nodiscard]] std::size_t ViewRowToDataRow(int viewRow) const noexcept;
     [[nodiscard]] std::optional<int> DataRowToViewRow(std::size_t dataRow) const noexcept;
     [[nodiscard]] wxString GetCellWxString(std::size_t dataRow, std::size_t col) const;
@@ -278,6 +279,8 @@ class CsvEditor : public wxPanel {
     void DeleteColumns(const std::vector<int>& cols);
     void RenameHeaderColumn(int col);
     [[nodiscard]] wxString FormatCellEditorTitle(int viewRow, int col) const;
+    [[nodiscard]] bool CellHasLineBreak(int viewRow, int col) const;
+    [[nodiscard]] bool ShouldOpenExternalCellEditor(int viewRow, int col) const;
     void PasteRangeAt(int startViewRow, int startCol, const std::vector<std::vector<std::string>>& values);
 
     void HandleFirstRowAsHeaderCheckBox(wxCommandEvent& event);
@@ -286,10 +289,12 @@ class CsvEditor : public wxPanel {
     void HandleAddColClick(wxCommandEvent& event);
     void HandleDeleteColClick(wxCommandEvent& event);
     void HandleGridKeyDown(wxKeyEvent& event);
+    void HandleGridCellLeftDoubleClick(wxGridEvent& event);
     void HandleGridCellRightClick(wxGridEvent& event);
     void HandleGridLabelRightClick(wxGridEvent& event);
     void HandleGridLabelLeftDoubleClick(wxGridEvent& event);
     void HandleGridSelectCell(wxGridEvent& event);
     void HandleGridRangeSelected(wxGridRangeSelectEvent& event);
     void HandleGridCellChanged(wxGridEvent& event);
+    void HandleGridEditorShown(wxGridEvent& event);
 };

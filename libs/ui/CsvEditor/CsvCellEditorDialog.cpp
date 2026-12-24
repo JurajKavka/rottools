@@ -20,7 +20,6 @@ constexpr int kMinHeightDip = 240;
 CsvCellEditorDialog::CsvCellEditorDialog(wxWindow* parent, const wxString& title, const wxString& initialText,
                                          const wxFont& font)
     : CsvCellEditorDialogWx(parent, wxID_ANY, title) {
-
     m_editor = new ScintillaTextEditorPanel(
         this, {.syntax = Syntax::None, .lineNumbers = false, .wordWrap = true, .readOnly = false});
 
@@ -38,12 +37,9 @@ CsvCellEditorDialog::CsvCellEditorDialog(wxWindow* parent, const wxString& title
     Bind(wxEVT_CHAR_HOOK, &CsvCellEditorDialog::HandleCharHook, this);
 
     std::vector<wxAcceleratorEntry> accelerators = {
-        {wxACCEL_CMD, 'Z', wxID_UNDO},
-        {wxACCEL_CMD | wxACCEL_SHIFT, 'Z', wxID_REDO},
-        {wxACCEL_CMD, 'X', wxID_CUT},
-        {wxACCEL_CMD, 'C', wxID_COPY},
-        {wxACCEL_CMD, 'V', wxID_PASTE},
-        {wxACCEL_CMD, 'A', wxID_SELECTALL},
+        {wxACCEL_CMD, 'Z', wxID_UNDO},  {wxACCEL_CMD | wxACCEL_SHIFT, 'Z', wxID_REDO},
+        {wxACCEL_CMD, 'X', wxID_CUT},   {wxACCEL_CMD, 'C', wxID_COPY},
+        {wxACCEL_CMD, 'V', wxID_PASTE}, {wxACCEL_CMD, 'A', wxID_SELECTALL},
     };
 
 #ifndef __WXOSX__
