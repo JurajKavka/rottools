@@ -16,3 +16,5 @@ The full project instructions live in AGENTS.md — read it.
 - **Never hand-edit `apps/rotreader/CssThemes.h`** — it is generated from the separate `rotdown`
   project; make theme changes there and regenerate the header.
 - Event/callback handlers are named `Handle*`, never `On*`.
+- Route keyboard shortcuts through `libs/ui/KeyboardBindings` (`rottools::ui_keyboardbindings`)
+  instead of hard-coding keystrokes, manual `wxAcceleratorTable`s, or raw key-event dispatch.

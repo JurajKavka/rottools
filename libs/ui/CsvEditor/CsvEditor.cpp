@@ -24,6 +24,7 @@
 #include "CsvCellEditorDialog.h"
 #include "CsvEditCommand.h"
 #include "CsvGridTable.h"
+#include "KeyboardBindings.h"
 
 namespace {
 constexpr int kRowsToMeasure = 200;
@@ -287,7 +288,12 @@ CsvEditor::CsvEditor(wxWindow* parent, Callbacks callbacks) : wxPanel(parent), m
     m_addColButton->Bind(wxEVT_BUTTON, &CsvEditor::HandleAddColClick, this);
     m_deleteColButton->Bind(wxEVT_BUTTON, &CsvEditor::HandleDeleteColClick, this);
 
-    m_grid->Bind(wxEVT_KEY_DOWN, &CsvEditor::HandleGridKeyDown, this);
+    m_keyboardBindings = std::make_unique<KeyboardBindings>(*m_grid);
+    m_clearSelectionCommandId = m_keyboardBindings->RegisterEvent(KeyboardOperation::ClearSelection);
+    m_editCellCommandId = m_keyboardBindings->RegisterEvent(KeyboardOperation::EditCell);
+
+    m_grid->Bind(wxEVT_MENU, &CsvEditor::HandleClearSelectionCommand, this, m_clearSelectionCommandId);
+    m_grid->Bind(wxEVT_MENU, &CsvEditor::HandleEditCellCommand, this, m_editCellCommandId);
     m_grid->Bind(wxEVT_GRID_CELL_LEFT_DCLICK, &CsvEditor::HandleGridCellLeftDoubleClick, this);
     m_grid->Bind(wxEVT_GRID_CELL_RIGHT_CLICK, &CsvEditor::HandleGridCellRightClick, this);
     m_grid->Bind(wxEVT_GRID_LABEL_RIGHT_CLICK, &CsvEditor::HandleGridLabelRightClick, this);
@@ -296,6 +302,7 @@ CsvEditor::CsvEditor(wxWindow* parent, Callbacks callbacks) : wxPanel(parent), m
     m_grid->Bind(wxEVT_GRID_RANGE_SELECTED, &CsvEditor::HandleGridRangeSelected, this);
     m_grid->Bind(wxEVT_GRID_CELL_CHANGED, &CsvEditor::HandleGridCellChanged, this);
     m_grid->Bind(wxEVT_GRID_EDITOR_SHOWN, &CsvEditor::HandleGridEditorShown, this);
+    m_grid->Bind(wxEVT_GRID_EDITOR_HIDDEN, &CsvEditor::HandleGridEditorHidden, this);
 
     UpdateSummaryLabel();
     UpdateActionButtons();
@@ -307,7 +314,8 @@ CsvEditor::~CsvEditor() {
         if (m_grid->IsCellEditControlShown()) {
             m_grid->DisableCellEditControl();
         }
-        m_grid->Unbind(wxEVT_KEY_DOWN, &CsvEditor::HandleGridKeyDown, this);
+        m_grid->Unbind(wxEVT_MENU, &CsvEditor::HandleClearSelectionCommand, this, m_clearSelectionCommandId);
+        m_grid->Unbind(wxEVT_MENU, &CsvEditor::HandleEditCellCommand, this, m_editCellCommandId);
         m_grid->Unbind(wxEVT_GRID_CELL_LEFT_DCLICK, &CsvEditor::HandleGridCellLeftDoubleClick, this);
         m_grid->Unbind(wxEVT_GRID_CELL_RIGHT_CLICK, &CsvEditor::HandleGridCellRightClick, this);
         m_grid->Unbind(wxEVT_GRID_LABEL_RIGHT_CLICK, &CsvEditor::HandleGridLabelRightClick, this);
@@ -316,7 +324,9 @@ CsvEditor::~CsvEditor() {
         m_grid->Unbind(wxEVT_GRID_RANGE_SELECTED, &CsvEditor::HandleGridRangeSelected, this);
         m_grid->Unbind(wxEVT_GRID_CELL_CHANGED, &CsvEditor::HandleGridCellChanged, this);
         m_grid->Unbind(wxEVT_GRID_EDITOR_SHOWN, &CsvEditor::HandleGridEditorShown, this);
+        m_grid->Unbind(wxEVT_GRID_EDITOR_HIDDEN, &CsvEditor::HandleGridEditorHidden, this);
     }
+    m_keyboardBindings.reset();
     DestroyChildren();
     m_firstRowAsHeaderCheckBox = nullptr;
     m_addRowButton = nullptr;
@@ -1402,11 +1412,19 @@ wxTextCtrl* CsvEditor::GetActiveCellTextEditor() const {
     return nullptr;
 }
 
+void CsvEditor::SetGridShortcutsEnabled(bool enabled) {
+    if (m_keyboardBindings == nullptr) {
+        return;
+    }
+    m_keyboardBindings->SetEnabled({KeyboardOperation::ClearSelection, KeyboardOperation::EditCell}, enabled);
+}
+
 void CsvEditor::CommitActiveCellEdit() {
     if (m_grid->IsCellEditControlShown()) {
         m_grid->SaveEditControlValue();
         m_grid->DisableCellEditControl();
     }
+    SetGridShortcutsEnabled(true);
 }
 
 void CsvEditor::FinishUndoRedo(const CsvCommandOutcome& outcome) {
@@ -1964,30 +1982,20 @@ void CsvEditor::HandleDeleteColClick(wxCommandEvent&) {
     FocusGrid();
 }
 
-void CsvEditor::HandleGridKeyDown(wxKeyEvent& event) {
+void CsvEditor::HandleClearSelectionCommand(wxCommandEvent& event) {
     if (m_grid->IsCellEditControlShown()) {
         event.Skip();
         return;
     }
+    ClearSelection();
+}
 
-    const int keyCode = event.GetKeyCode();
-    if ((keyCode == WXK_DELETE || keyCode == WXK_BACK) && !event.HasAnyModifiers()) {
-        ClearSelection();
+void CsvEditor::HandleEditCellCommand(wxCommandEvent& event) {
+    if (m_grid->IsCellEditControlShown()) {
+        event.Skip();
         return;
     }
-
-    if ((keyCode == 'E' || keyCode == 'e') && event.GetModifiers() == wxMOD_CMD) {
-        EditCurrentCell();
-        return;
-    }
-
-    if (keyCode == WXK_F2 && !event.HasAnyModifiers() &&
-        CellHasLineBreak(m_grid->GetGridCursorRow(), m_grid->GetGridCursorCol())) {
-        EditCurrentCell();
-        return;
-    }
-
-    event.Skip();
+    EditCurrentCell();
 }
 
 void CsvEditor::HandleGridCellLeftDoubleClick(wxGridEvent& event) {
@@ -2066,14 +2074,25 @@ void CsvEditor::HandleGridCellRightClick(wxGridEvent& event) {
         }
     }
 
+    const long stockLabelFlags = wxSTOCK_WITH_MNEMONIC | wxSTOCK_WITH_ACCELERATOR;
     wxMenu menu;
-    wxMenuItem* editCellItem = menu.Append(wxID_ANY, _("Edit Cell..."));
+    wxString editCellLabel = _("Edit Cell...");
+    const wxString editCellShortcut = m_keyboardBindings->GetShortcutText(KeyboardOperation::EditCell);
+    if (!editCellShortcut.empty()) {
+        editCellLabel += wxS("\t") + editCellShortcut;
+    }
+    wxMenuItem* editCellItem = menu.Append(wxID_ANY, editCellLabel);
     editCellItem->Enable(hasValidCell);
     menu.AppendSeparator();
-    wxMenuItem* cutItem = menu.Append(wxID_CUT, wxGetStockLabel(wxID_CUT));
-    wxMenuItem* copyItem = menu.Append(wxID_COPY, wxGetStockLabel(wxID_COPY));
-    wxMenuItem* pasteItem = menu.Append(wxID_PASTE, wxGetStockLabel(wxID_PASTE));
-    wxMenuItem* clearItem = menu.Append(wxID_ANY, _("Clear"));
+    wxMenuItem* cutItem = menu.Append(wxID_CUT, wxGetStockLabel(wxID_CUT, stockLabelFlags));
+    wxMenuItem* copyItem = menu.Append(wxID_COPY, wxGetStockLabel(wxID_COPY, stockLabelFlags));
+    wxMenuItem* pasteItem = menu.Append(wxID_PASTE, wxGetStockLabel(wxID_PASTE, stockLabelFlags));
+    wxString clearLabel = _("Clear");
+    const wxString clearShortcut = m_keyboardBindings->GetShortcutText(KeyboardOperation::ClearSelection);
+    if (!clearShortcut.empty()) {
+        clearLabel += wxS("\t") + clearShortcut;
+    }
+    wxMenuItem* clearItem = menu.Append(wxID_ANY, clearLabel);
     menu.AppendSeparator();
     AppendRowContextMenuItems(menu);
     menu.AppendSeparator();
@@ -2176,5 +2195,11 @@ void CsvEditor::HandleGridEditorShown(wxGridEvent& event) {
         return;
     }
 
+    SetGridShortcutsEnabled(false);
+    event.Skip();
+}
+
+void CsvEditor::HandleGridEditorHidden(wxGridEvent& event) {
+    SetGridShortcutsEnabled(true);
     event.Skip();
 }

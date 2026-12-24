@@ -1,6 +1,7 @@
 #include <wx/filedlg.h>
 #include <wx/log.h>
 #include <wx/msgdlg.h>
+#include <wx/stockitem.h>
 #include <wx/wx.h>
 
 #include <functional>
@@ -11,22 +12,23 @@ namespace {
 class CsvEditorTestFrame final : public wxFrame {
    public:
     CsvEditorTestFrame() : wxFrame(nullptr, wxID_ANY, "Test: CsvEditor", wxDefaultPosition, wxSize(900, 600)) {
+        const long stockLabelFlags = wxSTOCK_WITH_MNEMONIC | wxSTOCK_WITH_ACCELERATOR;
         auto* menuBar = new wxMenuBar;
         auto* fileMenu = new wxMenu;
-        fileMenu->Append(wxID_NEW, _("&New\tCtrl+N"));
-        fileMenu->Append(wxID_OPEN, _("&Open...\tCtrl+O"));
-        fileMenu->Append(wxID_SAVE, _("&Save\tCtrl+S"));
-        fileMenu->Append(wxID_SAVEAS, _("Save &As...\tCtrl+Shift+S"));
+        fileMenu->Append(wxID_NEW, wxGetStockLabel(wxID_NEW, stockLabelFlags));
+        fileMenu->Append(wxID_OPEN, wxGetStockLabel(wxID_OPEN, stockLabelFlags));
+        fileMenu->Append(wxID_SAVE, wxGetStockLabel(wxID_SAVE, stockLabelFlags));
+        fileMenu->Append(wxID_SAVEAS, wxGetStockLabel(wxID_SAVEAS, stockLabelFlags));
         menuBar->Append(fileMenu, _("&File"));
 
         auto* editMenu = new wxMenu;
-        editMenu->Append(wxID_UNDO, _("&Undo\tCtrl+Z"));
-        editMenu->Append(wxID_REDO, _("&Redo\tCtrl+Shift+Z"));
+        editMenu->Append(wxID_UNDO, wxGetStockLabel(wxID_UNDO, stockLabelFlags));
+        editMenu->Append(wxID_REDO, wxGetStockLabel(wxID_REDO, stockLabelFlags));
         editMenu->AppendSeparator();
-        editMenu->Append(wxID_CUT, _("Cu&t\tCtrl+X"));
-        editMenu->Append(wxID_COPY, _("&Copy\tCtrl+C"));
-        editMenu->Append(wxID_PASTE, _("&Paste\tCtrl+V"));
-        editMenu->Append(wxID_SELECTALL, _("Select &All\tCtrl+A"));
+        editMenu->Append(wxID_CUT, wxGetStockLabel(wxID_CUT, stockLabelFlags));
+        editMenu->Append(wxID_COPY, wxGetStockLabel(wxID_COPY, stockLabelFlags));
+        editMenu->Append(wxID_PASTE, wxGetStockLabel(wxID_PASTE, stockLabelFlags));
+        editMenu->Append(wxID_SELECTALL, wxGetStockLabel(wxID_SELECTALL, stockLabelFlags));
         menuBar->Append(editMenu, _("&Edit"));
         SetMenuBar(menuBar);
 

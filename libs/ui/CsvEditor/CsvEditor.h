@@ -19,6 +19,7 @@
 
 class CsvEditCommand;
 class CsvGridTable;
+class KeyboardBindings;
 class wxButton;
 class wxCheckBox;
 class wxCommandEvent;
@@ -26,7 +27,6 @@ class wxFont;
 class wxGrid;
 class wxGridEvent;
 class wxGridRangeSelectEvent;
-class wxKeyEvent;
 class wxMenu;
 class wxStaticText;
 class wxTextCtrl;
@@ -227,6 +227,9 @@ class CsvEditor : public wxPanel {
     wxStaticText* m_summaryLabel = nullptr;
     wxGrid* m_grid = nullptr;
     CsvGridTable* m_table = nullptr;
+    std::unique_ptr<KeyboardBindings> m_keyboardBindings;
+    int m_clearSelectionCommandId = wxID_NONE;
+    int m_editCellCommandId = wxID_NONE;
 
     CsvTableModel m_model;
     bool m_firstRowAsHeader = true;
@@ -254,6 +257,7 @@ class CsvEditor : public wxPanel {
     [[nodiscard]] bool LoadCsvTextInternal(const wxString& text, LoadBehavior loadBehavior, bool resetHeaderToDefault,
                                            std::size_t* errorRecordNumber);
     void ApplyFirstRowAsHeaderState(bool enabled);
+    void SetGridShortcutsEnabled(bool enabled);
     void CommitActiveCellEdit();
     void ApplyCommand(std::unique_ptr<CsvEditCommand> command);
     void FinishUndoRedo(const CsvCommandOutcome& outcome);
@@ -292,7 +296,8 @@ class CsvEditor : public wxPanel {
     void HandleDeleteRowClick(wxCommandEvent& event);
     void HandleAddColClick(wxCommandEvent& event);
     void HandleDeleteColClick(wxCommandEvent& event);
-    void HandleGridKeyDown(wxKeyEvent& event);
+    void HandleClearSelectionCommand(wxCommandEvent& event);
+    void HandleEditCellCommand(wxCommandEvent& event);
     void HandleGridCellLeftDoubleClick(wxGridEvent& event);
     void HandleGridCellRightClick(wxGridEvent& event);
     void HandleGridLabelRightClick(wxGridEvent& event);
@@ -301,4 +306,5 @@ class CsvEditor : public wxPanel {
     void HandleGridRangeSelected(wxGridRangeSelectEvent& event);
     void HandleGridCellChanged(wxGridEvent& event);
     void HandleGridEditorShown(wxGridEvent& event);
+    void HandleGridEditorHidden(wxGridEvent& event);
 };

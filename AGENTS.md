@@ -38,6 +38,24 @@ solution, or deliberately normalizing behavior across platforms, discuss the tra
 user and get direction. Do not silently reverse an established decision solely because of this
 preference.
 
+## Keyboard bindings
+
+Route keyboard shortcuts through `libs/ui/KeyboardBindings` (`rottools::ui_keyboardbindings`)
+wherever possible — it is the centralized shortcut layer for all apps and reusable UI components.
+
+- Do not hard-code keystrokes (`WXK_*`, `wxACCEL_*`, `wxMOD_*`), build manual
+  `wxAcceleratorTable` instances, or add raw `wxEVT_KEY_DOWN` / `wxEVT_CHAR_HOOK` shortcut
+  dispatch inside apps, dialogs, or panels.
+- Add semantic `KeyboardOperation` entries in `libs/ui/KeyboardBindings/`, register them with
+  `KeyboardBindings::RegisterEvent(...)`, bind the returned command ID via `wxEVT_MENU`, suspend
+  them with `SetEnabled(...)` while inline text editing is active, and query menu shortcut text
+  with `GetShortcutText(...)`.
+- For standard menu items, use `wxGetStockLabel(..., wxSTOCK_WITH_MNEMONIC | wxSTOCK_WITH_ACCELERATOR)`
+  rather than hard-coding `\tCtrl+...` strings.
+- Keep platform-specific mappings (macOS vs. Linux/Windows, `wxGetStockAccelerator`) encapsulated
+  inside `KeyboardBindings`, and leave native control key handling intact instead of re-implementing
+  it when a semantic control event (e.g., `wxEVT_GRID_EDITOR_SHOWN`) suffices.
+
 ## Git — never commit or push on your own
 
 Run `git commit` only when the user asks for a commit in that message. Run `git push` only when

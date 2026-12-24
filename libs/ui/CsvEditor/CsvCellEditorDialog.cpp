@@ -1,10 +1,7 @@
 #include "CsvCellEditorDialog.h"
 
-#include <wx/accel.h>
 #include <wx/checkbox.h>
 #include <wx/sizer.h>
-
-#include <vector>
 
 #include "ScintillaTextEditorPanel.h"
 
@@ -19,7 +16,7 @@ constexpr int kMinHeightDip = 240;
 
 CsvCellEditorDialog::CsvCellEditorDialog(wxWindow* parent, const wxString& title, const wxString& initialText,
                                          const wxFont& font)
-    : CsvCellEditorDialogWx(parent, wxID_ANY, title) {
+    : CsvCellEditorDialogWx(parent, wxID_ANY, title), m_keyboardBindings(*this) {
     m_editor = new ScintillaTextEditorPanel(
         this, {.syntax = Syntax::None, .lineNumbers = false, .wordWrap = true, .readOnly = false});
 
@@ -34,24 +31,18 @@ CsvCellEditorDialog::CsvCellEditorDialog(wxWindow* parent, const wxString& title
     m_wordWrapCheckBox->SetValue(true);
     m_wordWrapCheckBox->Bind(wxEVT_CHECKBOX, &CsvCellEditorDialog::HandleWordWrap, this);
 
-    Bind(wxEVT_CHAR_HOOK, &CsvCellEditorDialog::HandleCharHook, this);
-
-    std::vector<wxAcceleratorEntry> accelerators = {
-        {wxACCEL_CMD, 'Z', wxID_UNDO},  {wxACCEL_CMD | wxACCEL_SHIFT, 'Z', wxID_REDO},
-        {wxACCEL_CMD, 'X', wxID_CUT},   {wxACCEL_CMD, 'C', wxID_COPY},
-        {wxACCEL_CMD, 'V', wxID_PASTE}, {wxACCEL_CMD, 'A', wxID_SELECTALL},
-    };
-
-#ifndef __WXOSX__
-    accelerators.emplace_back(wxACCEL_CMD, 'Y', wxID_REDO);
-#endif
-
-    SetAcceleratorTable(wxAcceleratorTable(static_cast<int>(accelerators.size()), accelerators.data()));
-
-    for (const int commandId : {wxID_UNDO, wxID_REDO, wxID_CUT, wxID_COPY, wxID_PASTE, wxID_SELECTALL}) {
+    for (const KeyboardOperation operation :
+         {KeyboardOperation::Undo, KeyboardOperation::Redo, KeyboardOperation::Cut, KeyboardOperation::Copy,
+          KeyboardOperation::Paste, KeyboardOperation::SelectAll}) {
+        const int commandId = m_keyboardBindings.RegisterEvent(operation);
         Bind(wxEVT_MENU, &CsvCellEditorDialog::HandleEditCommand, this, commandId);
         Bind(wxEVT_UPDATE_UI, &CsvCellEditorDialog::HandleUpdateEditCommand, this, commandId);
     }
+
+    const int confirmId = m_keyboardBindings.RegisterEvent(KeyboardOperation::ConfirmEdit);
+    const int cancelId = m_keyboardBindings.RegisterEvent(KeyboardOperation::Cancel);
+    Bind(wxEVT_MENU, &CsvCellEditorDialog::HandleDialogCommand, this, confirmId);
+    Bind(wxEVT_MENU, &CsvCellEditorDialog::HandleDialogCommand, this, cancelId);
 
     SetMinSize(FromDIP(wxSize(kMinWidthDip, kMinHeightDip)));
     SetSize(FromDIP(wxSize(kDefaultWidthDip, kDefaultHeightDip)));
@@ -68,21 +59,8 @@ void CsvCellEditorDialog::HandleWordWrap(wxCommandEvent& event) {
     m_editor->SetWordWrap(event.IsChecked());
 }
 
-void CsvCellEditorDialog::HandleCharHook(wxKeyEvent& event) {
-    const int key = event.GetKeyCode();
-    const int modifiers = event.GetModifiers();
-
-    if ((key == WXK_RETURN || key == WXK_NUMPAD_ENTER) && modifiers == wxMOD_CMD) {
-        FinishDialog(wxID_OK);
-        return;
-    }
-
-    if (key == WXK_ESCAPE && modifiers == wxMOD_NONE) {
-        FinishDialog(wxID_CANCEL);
-        return;
-    }
-
-    event.Skip();
+void CsvCellEditorDialog::HandleDialogCommand(wxCommandEvent& event) {
+    FinishDialog(event.GetId());
 }
 
 void CsvCellEditorDialog::HandleEditCommand(wxCommandEvent& event) {
