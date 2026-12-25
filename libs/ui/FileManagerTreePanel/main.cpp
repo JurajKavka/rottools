@@ -1,3 +1,4 @@
+#include <wx/checkbox.h>
 #include <wx/msgdlg.h>
 #include <wx/sizer.h>
 #include <wx/stattext.h>
@@ -16,7 +17,7 @@ namespace {
 class FileManagerTreeFrame final : public wxFrame {
    public:
     explicit FileManagerTreeFrame(AsyncFileManager::Manager& fileManager)
-        : wxFrame(nullptr, wxID_ANY, "Test: FileManagerTreePanel", wxDefaultPosition, wxSize(640, 620)),
+        : wxFrame(nullptr, wxID_ANY, "Test: FileManagerTreePanel", wxDefaultPosition, wxSize(760, 620)),
           m_fileManager(fileManager) {
         auto* sizer = new wxBoxSizer(wxVERTICAL);
 
@@ -25,11 +26,13 @@ class FileManagerTreeFrame final : public wxFrame {
         auto* treeBtn = new wxButton(this, wxID_ANY, "Tree");
         auto* reloadBtn = new wxButton(this, wxID_ANY, "Reload");
         auto* homeBtn = new wxButton(this, wxID_ANY, "Home");
+        auto* windowsKeysCheck = new wxCheckBox(this, wxID_ANY, "Windows shortcuts (F2)");
         m_statusText = new wxStaticText(this, wxID_ANY, wxEmptyString);
         bar->Add(listBtn, 0, wxRIGHT, 4);
         bar->Add(treeBtn, 0, wxRIGHT, 4);
         bar->Add(reloadBtn, 0, wxRIGHT, 4);
         bar->Add(homeBtn, 0, wxRIGHT, 8);
+        bar->Add(windowsKeysCheck, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 8);
         bar->Add(m_statusText, 1, wxALIGN_CENTER_VERTICAL);
         sizer->Add(bar, 0, wxEXPAND | wxALL, 6);
 
@@ -63,6 +66,7 @@ class FileManagerTreeFrame final : public wxFrame {
         treeBtn->Bind(wxEVT_BUTTON, &FileManagerTreeFrame::HandleTreeMode, this);
         reloadBtn->Bind(wxEVT_BUTTON, &FileManagerTreeFrame::HandleReload, this);
         homeBtn->Bind(wxEVT_BUTTON, &FileManagerTreeFrame::HandleHomeButton, this);
+        windowsKeysCheck->Bind(wxEVT_CHECKBOX, &FileManagerTreeFrame::HandleKeyboardLayoutToggle, this);
 
         HandleGoHome();
     }
@@ -86,6 +90,12 @@ class FileManagerTreeFrame final : public wxFrame {
 
     void HandleHomeButton(wxCommandEvent&) {
         HandleGoHome();
+    }
+
+    void HandleKeyboardLayoutToggle(wxCommandEvent& event) {
+        const auto layout =
+            event.IsChecked() ? FileBrowserKeyboardLayout::LinuxStyle : FileBrowserKeyboardLayout::MacOsStyle;
+        m_panel->SetKeyboardLayout(layout);
     }
 
     void HandleGoHome() {

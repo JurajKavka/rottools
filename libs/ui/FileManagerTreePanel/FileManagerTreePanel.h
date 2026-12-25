@@ -180,16 +180,19 @@ class FileManagerTreePanel final : public FileTreeViewPanel {
         wxString relDir;
         wxFileName directory;
         std::uint64_t generation = 0;
+        bool reportNotFoundError = true;
     };
 
     struct PendingMutationJob {
         AsyncFileManager::OperationKind operation = AsyncFileManager::OperationKind::Copy;
         wxFileName targetDirectory;
         wxString createdName;
+        wxString expandRelDir;
         std::vector<DeletePrompt> deletePrompts;
         DeleteMode deleteMode = DeleteMode::Trash;
         std::vector<MovePrompt> movePrompts;
         std::vector<wxFileName> sourcePaths;
+        wxString renameRelDir;
         wxString renameOldName;
         wxString renameNewName;
     };
@@ -226,12 +229,15 @@ class FileManagerTreePanel final : public FileTreeViewPanel {
     void StartDirectoryScan(const wxFileName& directory, ScrollBehavior scrollBehavior,
                             const std::optional<wxString>& selectId);
     void CancelActiveListJobs();
-    void LaunchListDirectory(const wxString& relDir, std::uint64_t generation);
+    void LaunchListDirectory(const wxString& relDir, std::uint64_t generation, bool reportNotFoundError = true);
+    void PruneExpandedSubtree(const wxFileName& directory);
+    void RemapExpandedSubtree(const wxString& oldRelDir, const wxString& newRelDir, const wxFileName& oldPath);
     void RebuildViewTree(const std::optional<wxString>& selectId, ScrollBehavior scrollBehavior);
     [[nodiscard]] std::vector<FileTreeViewNode> BuildChildNodes(const wxString& relDir);
     [[nodiscard]] wxFileName ResolveRelativeDir(const wxString& relDir) const;
     [[nodiscard]] std::optional<ResolvedEntry> ResolveItem(const wxString& id) const;
-    [[nodiscard]] wxFileName ResolveTargetDirectory(const wxString& clickedId) const;
+    [[nodiscard]] wxFileName ResolveCreationDirectory(const wxString& clickedId) const;
+    [[nodiscard]] wxFileName ResolvePasteDirectory(const wxString& clickedId) const;
     [[nodiscard]] std::optional<ResolvedEntry> GetFocusedEntry() const;
     [[nodiscard]] static wxString MakeRelativeId(const wxString& relDir, const wxString& entryName);
     [[nodiscard]] bool IsPathCut(const wxFileName& path) const;
@@ -246,7 +252,7 @@ class FileManagerTreePanel final : public FileTreeViewPanel {
     void PastePaths(const wxFileName& destination);
     [[nodiscard]] std::vector<DeletePrompt> GetSelectedDeletePaths() const;
     void CreateFileIn(const wxFileName& targetDirectory);
-    void CreateFolderIn(const wxFileName& targetDirectory);
+    void CreateFolderIn(const wxFileName& targetDirectory, const wxString& expandRelDir = {});
     void MoveToTrash(const std::vector<DeletePrompt>& paths);
     void PermanentlyDelete(const std::vector<DeletePrompt>& paths);
     void HandleListCompleted(const PendingListJob& job, const AsyncFileManagerResultEvent& event);

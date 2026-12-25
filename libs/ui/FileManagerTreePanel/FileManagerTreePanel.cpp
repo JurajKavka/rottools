@@ -58,6 +58,41 @@ wxFileName ParentDirectoryOf(const wxFileName& path, bool isDirectory) {
     return wxFileName::DirName(path.GetPath());
 }
 
+bool IsSameOrDescendantDirectory(const wxFileName& candidate, const wxFileName& ancestor) {
+    if (!candidate.IsOk() || !ancestor.IsOk()) {
+        return false;
+    }
+    wxFileName current = wxFileName::DirName(candidate.GetFullPath());
+    const wxFileName ancestorDir = wxFileName::DirName(ancestor.GetFullPath());
+    while (true) {
+        if (IsSameFilePath(current, ancestorDir)) {
+            return true;
+        }
+        if (current.GetDirCount() == 0) {
+            return false;
+        }
+        current.RemoveLastDir();
+    }
+}
+
+bool IsPathWithinDirectory(const wxFileName& path, bool isDirectory, const wxFileName& directory) {
+    if (!path.IsOk() || !directory.IsOk()) {
+        return false;
+    }
+    if (isDirectory) {
+        return IsSameOrDescendantDirectory(path, directory);
+    }
+    return IsFileWithinDirectory(path, directory);
+}
+
+wxString ReplaceLastRelSegment(const wxString& relDir, const wxString& newName) {
+    const int slashPos = relDir.Find('/', true);
+    if (slashPos == wxNOT_FOUND) {
+        return newName;
+    }
+    return relDir.Left(static_cast<std::size_t>(slashPos + 1)) + newName;
+}
+
 wxString FormatFileSize(std::uintmax_t bytes) {
     if (bytes < 1024) {
         return wxString::Format("%llu B", static_cast<unsigned long long>(bytes));
@@ -319,22 +354,64 @@ void FileManagerTreePanel::StartDirectoryScan(const wxFileName& directory, Scrol
     CancelActiveListJobs();
     ++m_listingGeneration;
 
-    LaunchListDirectory(wxEmptyString, m_listingGeneration);
+    LaunchListDirectory(wxEmptyString, m_listingGeneration, true);
     if (m_viewMode == ViewMode::Tree) {
         for (const wxString& expandedDir : m_expandedRelDirs) {
-            LaunchListDirectory(expandedDir, m_listingGeneration);
+            LaunchListDirectory(expandedDir, m_listingGeneration, false);
         }
     }
 }
 
-void FileManagerTreePanel::LaunchListDirectory(const wxString& relDir, std::uint64_t generation) {
+void FileManagerTreePanel::LaunchListDirectory(const wxString& relDir, std::uint64_t generation,
+                                               bool reportNotFoundError) {
     const wxFileName dirToScan = ResolveRelativeDir(relDir);
     if (!dirToScan.IsOk()) {
         return;
     }
     const AsyncFileManager::JobId jobId =
         m_fileManager.ListDirectoryAsync(ToFilesystemPath(dirToScan.GetFullPath()), m_listOptions, this);
-    m_listJobs.emplace(jobId, PendingListJob{.relDir = relDir, .directory = dirToScan, .generation = generation});
+    m_listJobs.emplace(jobId, PendingListJob{.relDir = relDir,
+                                             .directory = dirToScan,
+                                             .generation = generation,
+                                             .reportNotFoundError = reportNotFoundError});
+}
+
+void FileManagerTreePanel::PruneExpandedSubtree(const wxFileName& directory) {
+    if (!directory.IsOk()) {
+        return;
+    }
+    std::erase_if(m_expandedRelDirs, [this, &directory](const wxString& relDir) {
+        return IsSameOrDescendantDirectory(ResolveRelativeDir(relDir), directory);
+    });
+    std::erase_if(m_scannedEntries, [this, &directory](const auto& entry) {
+        return !entry.first.IsEmpty() && IsSameOrDescendantDirectory(ResolveRelativeDir(entry.first), directory);
+    });
+}
+
+void FileManagerTreePanel::RemapExpandedSubtree(const wxString& oldRelDir, const wxString& newRelDir,
+                                                const wxFileName& oldPath) {
+    if (oldRelDir.IsEmpty() || newRelDir.IsEmpty() || !IsSameFilePath(ResolveRelativeDir(oldRelDir), oldPath)) {
+        PruneExpandedSubtree(oldPath);
+        return;
+    }
+
+    const wxString oldPrefix = oldRelDir + "/";
+    const wxString newPrefix = newRelDir + "/";
+    std::set<wxString> updatedExpanded;
+    for (const wxString& relDir : m_expandedRelDirs) {
+        if (relDir == oldRelDir) {
+            updatedExpanded.insert(newRelDir);
+        } else if (relDir.StartsWith(oldPrefix)) {
+            updatedExpanded.insert(newPrefix + relDir.Mid(oldPrefix.length()));
+        } else {
+            updatedExpanded.insert(relDir);
+        }
+    }
+    m_expandedRelDirs = std::move(updatedExpanded);
+
+    std::erase_if(m_scannedEntries, [&oldRelDir, &oldPrefix](const auto& entry) {
+        return entry.first == oldRelDir || entry.first.StartsWith(oldPrefix);
+    });
 }
 
 void FileManagerTreePanel::RebuildViewTree(const std::optional<wxString>& selectId, ScrollBehavior scrollBehavior) {
@@ -456,7 +533,19 @@ std::optional<FileManagerTreePanel::ResolvedEntry> FileManagerTreePanel::Resolve
     return ResolvedEntry{.path = wxPath, .isDirectory = item.isDirectory, .isParentNav = false};
 }
 
-wxFileName FileManagerTreePanel::ResolveTargetDirectory(const wxString& clickedId) const {
+wxFileName FileManagerTreePanel::ResolveCreationDirectory(const wxString& clickedId) const {
+    if (m_viewMode == ViewMode::FlatList || clickedId.IsEmpty() || clickedId == kParentDirectoryEntry) {
+        return m_currentPath;
+    }
+    const auto resolved = ResolveItem(clickedId);
+    if (!resolved || resolved->isParentNav) {
+        return m_currentPath;
+    }
+    const wxFileName parent = ParentDirectoryOf(resolved->path, resolved->isDirectory);
+    return parent.IsOk() ? parent : m_currentPath;
+}
+
+wxFileName FileManagerTreePanel::ResolvePasteDirectory(const wxString& clickedId) const {
     if (clickedId.IsEmpty() || clickedId == kParentDirectoryEntry) {
         return m_currentPath;
     }
@@ -657,7 +746,16 @@ std::vector<FileManagerTreePanel::DeletePrompt> FileManagerTreePanel::GetSelecte
             paths.push_back({.path = resolved->path, .isDirectory = resolved->isDirectory});
         }
     }
-    return paths;
+
+    std::vector<DeletePrompt> topLevel;
+    topLevel.reserve(paths.size());
+    std::ranges::copy_if(paths, std::back_inserter(topLevel), [&paths](const DeletePrompt& item) {
+        return std::ranges::none_of(paths, [&item](const DeletePrompt& other) {
+            return other.isDirectory && !IsSameFilePath(item.path, other.path) &&
+                   IsPathWithinDirectory(item.path, item.isDirectory, other.path);
+        });
+    });
+    return topLevel;
 }
 
 void FileManagerTreePanel::CreateFileIn(const wxFileName& targetDirectory) {
@@ -675,7 +773,7 @@ void FileManagerTreePanel::CreateFileIn(const wxFileName& targetDirectory) {
                                                      .createdName = *name});
 }
 
-void FileManagerTreePanel::CreateFolderIn(const wxFileName& targetDirectory) {
+void FileManagerTreePanel::CreateFolderIn(const wxFileName& targetDirectory, const wxString& expandRelDir) {
     if (!m_hostCallbacks.selectNewFolderName || !targetDirectory.IsOk() || !targetDirectory.DirExists()) {
         return;
     }
@@ -687,7 +785,8 @@ void FileManagerTreePanel::CreateFolderIn(const wxFileName& targetDirectory) {
         ToFilesystemPath(targetDirectory.GetFullPath()), ToFilesystemPath(*name), this);
     m_mutationJobs.emplace(jobId, PendingMutationJob{.operation = AsyncFileManager::OperationKind::CreateDirectory,
                                                      .targetDirectory = targetDirectory,
-                                                     .createdName = *name});
+                                                     .createdName = *name,
+                                                     .expandRelDir = expandRelDir});
 }
 
 void FileManagerTreePanel::MoveToTrash(const std::vector<DeletePrompt>& paths) {
@@ -800,7 +899,11 @@ void FileManagerTreePanel::HandleListCompleted(const PendingListJob& job, const 
         return;
     }
 
+    const bool isMissingDirectory = event.errorKind == AsyncFileManager::FileErrorKind::NotFound ||
+                                    event.errorKind == AsyncFileManager::FileErrorKind::NotADirectory ||
+                                    event.error == std::errc::no_such_file_or_directory;
     const bool reportError = !event.Succeeded() && event.outcome != AsyncFileManager::JobOutcome::Cancelled &&
+                             (job.reportNotFoundError || !isMissingDirectory) &&
                              static_cast<bool>(m_hostCallbacks.onDirectoryListError);
 
     if (event.Succeeded()) {
@@ -812,8 +915,13 @@ void FileManagerTreePanel::HandleListCompleted(const PendingListJob& job, const 
             }
         }
     } else if (!job.relDir.IsEmpty()) {
-        m_expandedRelDirs.erase(job.relDir);
-        m_scannedEntries.erase(job.relDir);
+        const wxString prefix = job.relDir + "/";
+        std::erase_if(m_expandedRelDirs, [&job, &prefix](const wxString& relDir) {
+            return relDir == job.relDir || relDir.StartsWith(prefix);
+        });
+        std::erase_if(m_scannedEntries, [&job, &prefix](const auto& entry) {
+            return entry.first == job.relDir || entry.first.StartsWith(prefix);
+        });
     }
 
     const bool hasPendingForGeneration = std::ranges::any_of(
@@ -848,6 +956,10 @@ void FileManagerTreePanel::HandleMutationCompleted(const PendingMutationJob& job
             if (IsShowingDir(job.targetDirectory)) {
                 StartDirectoryScan(m_currentPath, ScrollBehavior::ResetToTop, job.createdName);
             } else {
+                if (m_viewMode == ViewMode::Tree && !job.expandRelDir.IsEmpty() &&
+                    IsSameFilePath(ResolveRelativeDir(job.expandRelDir), job.targetDirectory)) {
+                    m_expandedRelDirs.insert(job.expandRelDir);
+                }
                 ReloadCurrentDir();
             }
         } else if (m_hostCallbacks.onCreateFolderError) {
@@ -858,6 +970,10 @@ void FileManagerTreePanel::HandleMutationCompleted(const PendingMutationJob& job
 
     if (job.operation == AsyncFileManager::OperationKind::Rename) {
         if (event.Succeeded()) {
+            if (!job.movePrompts.empty() && job.movePrompts.front().isDirectory) {
+                RemapExpandedSubtree(job.renameRelDir, ReplaceLastRelSegment(job.renameRelDir, job.renameNewName),
+                                     job.movePrompts.front().path);
+            }
             ReloadCurrentDir();
             if (!job.movePrompts.empty() && m_hostCallbacks.onPathMoved) {
                 const MovePrompt& source = job.movePrompts.front();
@@ -888,6 +1004,9 @@ void FileManagerTreePanel::HandleMutationCompleted(const PendingMutationJob& job
             }
             const AsyncFileManager::ItemResult& result = event.itemResults[index];
             if (result.Succeeded()) {
+                if (prompt.isDirectory) {
+                    PruneExpandedSubtree(prompt.path);
+                }
                 if (m_hostCallbacks.onPathDeleted) {
                     m_hostCallbacks.onPathDeleted(prompt);
                 }
@@ -926,6 +1045,9 @@ void FileManagerTreePanel::HandleMutationCompleted(const PendingMutationJob& job
             }
             const AsyncFileManager::ItemResult& result = event.itemResults[index];
             if (result.Succeeded()) {
+                if (isMove && prompt.isDirectory) {
+                    PruneExpandedSubtree(prompt.path);
+                }
                 wxFileName target = ToWxFileName(result.destination, prompt.isDirectory);
                 if (!target.IsOk()) {
                     target = job.targetDirectory;
@@ -990,7 +1112,9 @@ void FileManagerTreePanel::HandleTreeItemExpanding(const wxString& id) {
 }
 
 void FileManagerTreePanel::HandleTreeItemCollapsed(const wxString& id) {
-    m_expandedRelDirs.erase(id);
+    const wxString prefix = id + "/";
+    std::erase_if(m_expandedRelDirs,
+                  [&id, &prefix](const wxString& relDir) { return relDir == id || relDir.StartsWith(prefix); });
 }
 
 bool FileManagerTreePanel::HandleCanRenameItem(const wxString& id) const {
@@ -1015,6 +1139,7 @@ void FileManagerTreePanel::HandleTreeItemRenamed(const wxString& id, const wxStr
     m_mutationJobs.emplace(jobId, PendingMutationJob{.operation = AsyncFileManager::OperationKind::Rename,
                                                      .targetDirectory = parentDir,
                                                      .movePrompts = {source},
+                                                     .renameRelDir = id,
                                                      .renameOldName = oldName,
                                                      .renameNewName = newName});
 }
@@ -1074,13 +1199,19 @@ void FileManagerTreePanel::HandleTreeContextMenu(const wxString& clickedId, cons
     const int copyCurrentFolderPathId = menu.Append(wxID_ANY, _("Copy Current Folder Path"))->GetId();
     menu.Enable(copyCurrentFolderPathId, canCopyCurrentFolderPath);
 
-    const wxFileName targetDir = ResolveTargetDirectory(clickedId);
-    const bool targetDirExists = targetDir.IsOk() && targetDir.DirExists();
+    const wxFileName creationDir = ResolveCreationDirectory(clickedId);
+    const bool creationDirExists = creationDir.IsOk() && creationDir.DirExists();
 
     const int newFileId = menu.Append(wxID_ANY, _("New File"))->GetId();
-    menu.Enable(newFileId, static_cast<bool>(m_hostCallbacks.selectNewFileName) && targetDirExists);
+    menu.Enable(newFileId, static_cast<bool>(m_hostCallbacks.selectNewFileName) && creationDirExists);
     const int newFolderId = menu.Append(wxID_ANY, _("New Folder"))->GetId();
-    menu.Enable(newFolderId, static_cast<bool>(m_hostCallbacks.selectNewFolderName) && targetDirExists);
+    menu.Enable(newFolderId, static_cast<bool>(m_hostCallbacks.selectNewFolderName) && creationDirExists);
+    int newSubfolderId = wxID_NONE;
+    if (singleEntry && singleEntry->isDirectory && !singleEntry->isParentNav) {
+        newSubfolderId = menu.Append(wxID_ANY, _("New Subfolder"))->GetId();
+        menu.Enable(newSubfolderId, static_cast<bool>(m_hostCallbacks.selectNewFolderName) &&
+                                        singleEntry->path.IsOk() && singleEntry->path.DirExists());
+    }
     menu.AppendSeparator();
 
     int renameId = wxID_NONE;
@@ -1112,8 +1243,10 @@ void FileManagerTreePanel::HandleTreeContextMenu(const wxString& clickedId, cons
         cutId = menu.Append(wxID_ANY, wxGetStockLabel(wxID_CUT, stockLabelFlags))->GetId();
     }
 
+    const wxFileName pasteDir = ResolvePasteDirectory(clickedId);
+    const bool pasteDirExists = pasteDir.IsOk() && pasteDir.DirExists();
     const int pasteId = menu.Append(wxID_ANY, wxGetStockLabel(wxID_PASTE, stockLabelFlags))->GetId();
-    menu.Enable(pasteId, targetDirExists && FileManagerClipboard::HasFiles());
+    menu.Enable(pasteId, pasteDirExists && FileManagerClipboard::HasFiles());
     menu.AppendSeparator();
 
     const int listModeId = menu.AppendRadioItem(wxID_ANY, _("View as List"))->GetId();
@@ -1156,9 +1289,11 @@ void FileManagerTreePanel::HandleTreeContextMenu(const wxString& clickedId, cons
     } else if (choice == copyCurrentFolderPathId && canCopyCurrentFolderPath) {
         CopyPathText(currentFolder);
     } else if (choice == newFileId) {
-        CreateFileIn(targetDir);
+        CreateFileIn(creationDir);
     } else if (choice == newFolderId) {
-        CreateFolderIn(targetDir);
+        CreateFolderIn(creationDir);
+    } else if (newSubfolderId != wxID_NONE && choice == newSubfolderId && singleEntry) {
+        CreateFolderIn(singleEntry->path, singleId);
     } else if (renameId != wxID_NONE && choice == renameId && IsSameFilePath(m_listedDirectory, directorySnapshot)) {
         BeginRenameById(singleId);
     } else if (choice == cutId) {
@@ -1166,7 +1301,7 @@ void FileManagerTreePanel::HandleTreeContextMenu(const wxString& clickedId, cons
     } else if (choice == copyId) {
         SetClipboardPaths(deletePaths, FileManagerClipboard::Operation::Copy);
     } else if (choice == pasteId) {
-        PastePaths(targetDir);
+        PastePaths(pasteDir);
     } else if (choice == trashId) {
         MoveToTrash(deletePaths);
     } else if (choice == deleteId) {
