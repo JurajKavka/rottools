@@ -19,24 +19,49 @@ class FileManagerTreeFrame final : public wxFrame {
     explicit FileManagerTreeFrame(AsyncFileManager::Manager& fileManager)
         : wxFrame(nullptr, wxID_ANY, "Test: FileManagerTreePanel", wxDefaultPosition, wxSize(760, 620)),
           m_fileManager(fileManager) {
-        auto* sizer = new wxBoxSizer(wxVERTICAL);
+        m_sizer = new wxBoxSizer(wxVERTICAL);
 
         auto* bar = new wxBoxSizer(wxHORIZONTAL);
         auto* listBtn = new wxButton(this, wxID_ANY, "List");
         auto* treeBtn = new wxButton(this, wxID_ANY, "Tree");
         auto* reloadBtn = new wxButton(this, wxID_ANY, "Reload");
         auto* homeBtn = new wxButton(this, wxID_ANY, "Home");
-        auto* windowsKeysCheck = new wxCheckBox(this, wxID_ANY, "Windows shortcuts (F2)");
-        m_statusText = new wxStaticText(this, wxID_ANY, wxEmptyString);
+        auto* showDetailsCheck = new wxCheckBox(this, wxID_ANY, "Show details");
+        m_windowsKeysCheck = new wxCheckBox(this, wxID_ANY, "Windows shortcuts (F2)");
         bar->Add(listBtn, 0, wxRIGHT, 4);
         bar->Add(treeBtn, 0, wxRIGHT, 4);
         bar->Add(reloadBtn, 0, wxRIGHT, 4);
         bar->Add(homeBtn, 0, wxRIGHT, 8);
-        bar->Add(windowsKeysCheck, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 8);
-        bar->Add(m_statusText, 1, wxALIGN_CENTER_VERTICAL);
-        sizer->Add(bar, 0, wxEXPAND | wxALL, 6);
+        bar->Add(showDetailsCheck, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 8);
+        bar->Add(m_windowsKeysCheck, 0, wxALIGN_CENTER_VERTICAL);
+        m_sizer->Add(bar, 0, wxEXPAND | wxALL, 6);
 
-        m_panel = new FileManagerTreePanel(
+        m_statusText = new wxStaticText(this, wxID_ANY, wxEmptyString);
+        m_sizer->Add(m_statusText, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 6);
+
+        m_panel = CreateFileManagerPanel(FileManagerTreePanel::ViewMode::FlatList, false);
+        m_sizer->Add(m_panel, 1, wxEXPAND);
+        SetSizer(m_sizer);
+
+        listBtn->Bind(wxEVT_BUTTON, &FileManagerTreeFrame::HandleListMode, this);
+        treeBtn->Bind(wxEVT_BUTTON, &FileManagerTreeFrame::HandleTreeMode, this);
+        reloadBtn->Bind(wxEVT_BUTTON, &FileManagerTreeFrame::HandleReload, this);
+        homeBtn->Bind(wxEVT_BUTTON, &FileManagerTreeFrame::HandleHomeButton, this);
+        showDetailsCheck->Bind(wxEVT_CHECKBOX, &FileManagerTreeFrame::HandleShowDetailsToggle, this);
+        m_windowsKeysCheck->Bind(wxEVT_CHECKBOX, &FileManagerTreeFrame::HandleKeyboardLayoutToggle, this);
+
+        HandleGoHome();
+    }
+
+   private:
+    AsyncFileManager::Manager& m_fileManager;
+    wxBoxSizer* m_sizer = nullptr;
+    wxCheckBox* m_windowsKeysCheck = nullptr;
+    FileManagerTreePanel* m_panel = nullptr;
+    wxStaticText* m_statusText = nullptr;
+
+    FileManagerTreePanel* CreateFileManagerPanel(FileManagerTreePanel::ViewMode viewMode, bool showDetails) {
+        return new FileManagerTreePanel(
             this, m_fileManager,
             {.onFileOpened = std::bind_front(&FileManagerTreeFrame::HandleFileOpened, this),
              .onDirectoryChanged = std::bind_front(&FileManagerTreeFrame::HandleDirectoryChanged, this),
@@ -57,24 +82,14 @@ class FileManagerTreeFrame final : public wxFrame {
             {{_("All files"), {FileManagerTreePanel::kFilterAllFiles}},
              {_("Markdown files"), {"md", "markdown"}},
              {_("Text files"), {"txt", "md", "csv"}}},
-            {.viewMode = FileManagerTreePanel::ViewMode::FlatList, .showMetadataColumns = true});
-
-        sizer->Add(m_panel, 1, wxEXPAND);
-        SetSizer(sizer);
-
-        listBtn->Bind(wxEVT_BUTTON, &FileManagerTreeFrame::HandleListMode, this);
-        treeBtn->Bind(wxEVT_BUTTON, &FileManagerTreeFrame::HandleTreeMode, this);
-        reloadBtn->Bind(wxEVT_BUTTON, &FileManagerTreeFrame::HandleReload, this);
-        homeBtn->Bind(wxEVT_BUTTON, &FileManagerTreeFrame::HandleHomeButton, this);
-        windowsKeysCheck->Bind(wxEVT_CHECKBOX, &FileManagerTreeFrame::HandleKeyboardLayoutToggle, this);
-
-        HandleGoHome();
+            {.viewMode = viewMode, .showMetadataColumns = showDetails});
     }
 
-   private:
-    AsyncFileManager::Manager& m_fileManager;
-    FileManagerTreePanel* m_panel = nullptr;
-    wxStaticText* m_statusText = nullptr;
+    void ApplyKeyboardLayout() {
+        const auto layout =
+            m_windowsKeysCheck->IsChecked() ? FileBrowserKeyboardLayout::LinuxStyle : FileBrowserKeyboardLayout::MacOsStyle;
+        m_panel->SetKeyboardLayout(layout);
+    }
 
     void HandleListMode(wxCommandEvent&) {
         m_panel->SetViewMode(FileManagerTreePanel::ViewMode::FlatList);
@@ -92,10 +107,28 @@ class FileManagerTreeFrame final : public wxFrame {
         HandleGoHome();
     }
 
-    void HandleKeyboardLayoutToggle(wxCommandEvent& event) {
-        const auto layout =
-            event.IsChecked() ? FileBrowserKeyboardLayout::LinuxStyle : FileBrowserKeyboardLayout::MacOsStyle;
-        m_panel->SetKeyboardLayout(layout);
+    void HandleShowDetailsToggle(wxCommandEvent& event) {
+        const wxFileName currentDir = m_panel->GetCurrentDirectory();
+        const FileManagerTreePanel::ViewMode viewMode = m_panel->GetViewMode();
+
+        FileManagerTreePanel* oldPanel = m_panel;
+        m_panel = CreateFileManagerPanel(viewMode, event.IsChecked());
+        ApplyKeyboardLayout();
+
+        m_sizer->Replace(oldPanel, m_panel);
+        oldPanel->Hide();
+        oldPanel->Destroy();
+        Layout();
+
+        if (currentDir.IsOk() && currentDir.DirExists()) {
+            m_panel->ListDir(currentDir);
+        } else {
+            HandleGoHome();
+        }
+    }
+
+    void HandleKeyboardLayoutToggle(wxCommandEvent&) {
+        ApplyKeyboardLayout();
     }
 
     void HandleGoHome() {
