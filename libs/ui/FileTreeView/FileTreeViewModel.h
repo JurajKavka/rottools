@@ -6,6 +6,7 @@
 #include <wx/string.h>
 
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -57,6 +58,7 @@ class FileTreeViewModel final : public wxDataViewModel {
 
     void ReplaceRoot(std::vector<FileTreeViewNode> rootNodes);
     [[nodiscard]] ModelNode* GetRootNode() const;
+    [[nodiscard]] ModelNode* FindNodeById(const wxString& id) const;
     [[nodiscard]] static ModelNode* NodeFromItem(const wxDataViewItem& item);
     [[nodiscard]] static wxDataViewItem ItemFromNode(const ModelNode* node);
 
@@ -71,5 +73,6 @@ class FileTreeViewModel final : public wxDataViewModel {
    private:
     NameEditedCallback m_onNameEdited;
     std::unique_ptr<ModelNode> m_root;
+    std::map<wxString, ModelNode*> m_nodesById;
     wxBitmapBundle m_defaultIcon;
 };

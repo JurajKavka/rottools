@@ -23,6 +23,8 @@
 #include <shobjidl.h>
 #include <windows.h>
 #include <winioctl.h>
+
+#include <cwchar>
 #else
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -298,6 +300,13 @@ struct timespec TimespecFromNs(std::int64_t totalNs) noexcept {
     return ts;
 }
 
+std::chrono::system_clock::time_point SysTimeFromTimespec(const struct timespec& ts) noexcept {
+    const auto duration =
+        std::chrono::duration_cast<std::chrono::system_clock::duration>(std::chrono::seconds(ts.tv_sec)) +
+        std::chrono::duration_cast<std::chrono::system_clock::duration>(std::chrono::nanoseconds(ts.tv_nsec));
+    return std::chrono::system_clock::time_point(duration);
+}
+
 std::error_code FlushPosixFd(int fd) noexcept {
     while (::fsync(fd) != 0) {
         if (errno == EINTR) {
@@ -361,6 +370,46 @@ class WinHandle final {
    private:
     HANDLE m_handle = INVALID_HANDLE_VALUE;
 };
+
+class WinFindHandle final {
+   public:
+    explicit WinFindHandle(HANDLE handle = INVALID_HANDLE_VALUE) noexcept : m_handle(handle) {}
+    ~WinFindHandle() {
+        Close();
+    }
+
+    WinFindHandle(const WinFindHandle&) = delete;
+    WinFindHandle& operator=(const WinFindHandle&) = delete;
+
+    [[nodiscard]] HANDLE Get() const noexcept {
+        return m_handle;
+    }
+
+    [[nodiscard]] bool Valid() const noexcept {
+        return m_handle != INVALID_HANDLE_VALUE && m_handle != nullptr;
+    }
+
+    void Close() noexcept {
+        if (Valid()) {
+            FindClose(m_handle);
+            m_handle = INVALID_HANDLE_VALUE;
+        }
+    }
+
+   private:
+    HANDLE m_handle = INVALID_HANDLE_VALUE;
+};
+
+std::chrono::system_clock::time_point SysTimeFromFileTime(const FILETIME& ft) noexcept {
+    constexpr std::int64_t kWinToUnixEpoch100Ns = 116'444'736'000'000'000LL;
+    ULARGE_INTEGER uli{};
+    uli.LowPart = ft.dwLowDateTime;
+    uli.HighPart = ft.dwHighDateTime;
+    using Win100Ns = std::chrono::duration<std::int64_t, std::ratio<1, 10'000'000> >;
+    const Win100Ns unixTicks(static_cast<std::int64_t>(uli.QuadPart) - kWinToUnixEpoch100Ns);
+    return std::chrono::system_clock::time_point(
+        std::chrono::duration_cast<std::chrono::system_clock::duration>(unixTicks));
+}
 
 std::int64_t FileTimeToNs(const FILETIME& ft) noexcept {
     ULARGE_INTEGER uli{};
@@ -766,6 +815,156 @@ FileIdentity InspectPath(const fs::path& path, bool followSymlinks, std::error_c
         return {};
     }
     return IdentityFromPosixStat(st, path);
+#endif
+}
+
+void EnumerateDirectory(const fs::path& directory, const DirectoryEnumerateFilter& filter,
+                        const CancelCheckHandler& handleIsCancelled, const DirectoryEntryHandler& handleEntry,
+                        std::error_code& ec) {
+    ec.clear();
+    if (!handleEntry) {
+        return;
+    }
+
+    const bool hasExtensionFilter = filter.allowedExtensions != nullptr && !filter.allowedExtensions->empty();
+
+#if defined(_WIN32)
+    const WinThreadErrorModeGuard errorModeGuard;
+    const std::wstring pattern = (directory / L"*").wstring();
+    WIN32_FIND_DATAW findData{};
+    WinFindHandle findHandle(FindFirstFileExW(pattern.c_str(), FindExInfoBasic, &findData, FindExSearchNameMatch,
+                                              nullptr, FIND_FIRST_EX_LARGE_FETCH));
+    if (!findHandle.Valid()) {
+        const DWORD err = GetLastError();
+        if (err != ERROR_FILE_NOT_FOUND && err != ERROR_NO_MORE_FILES) {
+            ec = std::error_code(static_cast<int>(err), std::system_category());
+        }
+        return;
+    }
+
+    do {
+        if (handleIsCancelled && handleIsCancelled()) {
+            return;
+        }
+        if (std::wcscmp(findData.cFileName, L".") == 0 || std::wcscmp(findData.cFileName, L"..") == 0) {
+            continue;
+        }
+
+        const DWORD attrs = findData.dwFileAttributes;
+        const bool isSymlink = (attrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+        if (isSymlink && !filter.includeSymlinks) {
+            continue;
+        }
+
+        const bool isDirAttr = (attrs & FILE_ATTRIBUTE_DIRECTORY) != 0;
+        const bool isDevice = (attrs & FILE_ATTRIBUTE_DEVICE) != 0;
+        const bool isDirectory = isDirAttr && !isSymlink;
+        const bool isRegularFile = !isDirAttr && !isSymlink && !isDevice;
+        const bool isDotHidden = findData.cFileName[0] == L'.';
+        const bool isHidden = ((attrs & FILE_ATTRIBUTE_HIDDEN) != 0) || isDotHidden;
+        if (isHidden && !filter.showHidden) {
+            continue;
+        }
+
+        fs::path entryPath = directory / findData.cFileName;
+        if (hasExtensionFilter && !isDirectory && !isSymlink) {
+            const std::string ext = ToLowerAscii(entryPath.extension().string());
+            if (!filter.allowedExtensions->contains(ext)) {
+                continue;
+            }
+        }
+
+        DirectoryEntryInfo entry;
+        entry.name = entryPath.filename().string();
+        entry.path = std::move(entryPath);
+        entry.isSymlink = isSymlink;
+        entry.isDirectory = isDirectory;
+        entry.isRegularFile = isRegularFile;
+        entry.isSpecial = isDevice;
+        entry.isHidden = isHidden;
+        entry.isReadOnly = (attrs & FILE_ATTRIBUTE_READONLY) != 0;
+        if (isRegularFile) {
+            entry.size = (static_cast<std::uint64_t>(findData.nFileSizeHigh) << 32U) |
+                         static_cast<std::uint64_t>(findData.nFileSizeLow);
+        }
+        if (findData.ftLastWriteTime.dwLowDateTime != 0 || findData.ftLastWriteTime.dwHighDateTime != 0) {
+            entry.modifiedSysTime = SysTimeFromFileTime(findData.ftLastWriteTime);
+        }
+
+        if (!handleEntry(std::move(entry))) {
+            return;
+        }
+    } while (FindNextFileW(findHandle.Get(), &findData) != FALSE);
+
+    const DWORD err = GetLastError();
+    if (err != ERROR_NO_MORE_FILES) {
+        ec = std::error_code(static_cast<int>(err), std::system_category());
+    }
+#else
+    for (fs::directory_iterator it(directory, fs::directory_options::skip_permission_denied, ec);
+         !ec && it != fs::directory_iterator{}; it.increment(ec)) {
+        if (handleIsCancelled && handleIsCancelled()) {
+            return;
+        }
+
+        const fs::path entryPath = it->path();
+        std::string name = entryPath.filename().string();
+        if (!filter.showHidden && !name.empty() && name.front() == '.') {
+            continue;
+        }
+        if (!filter.includeSymlinks) {
+            std::error_code symEc;
+            if (it->is_symlink(symEc) && !symEc) {
+                continue;
+            }
+        }
+        if (hasExtensionFilter) {
+            std::error_code symEc;
+            const bool isSym = it->is_symlink(symEc);
+            if (!symEc && !isSym) {
+                std::error_code dirEc;
+                const bool isDir = it->is_directory(dirEc);
+                if (!dirEc && !isDir) {
+                    const std::string ext = ToLowerAscii(entryPath.extension().string());
+                    if (!filter.allowedExtensions->contains(ext)) {
+                        continue;
+                    }
+                }
+            }
+        }
+
+        struct stat st{};
+        if (::lstat(entryPath.c_str(), &st) != 0) {
+            continue;
+        }
+        const FileIdentity linkId = IdentityFromPosixStat(st, entryPath);
+        if (linkId.isSymlink && !filter.includeSymlinks) {
+            continue;
+        }
+        if (linkId.isHidden && !filter.showHidden) {
+            continue;
+        }
+
+        DirectoryEntryInfo entry;
+        entry.path = entryPath;
+        entry.name = std::move(name);
+        entry.isSymlink = linkId.isSymlink;
+        entry.isHidden = linkId.isHidden;
+        entry.isReadOnly = linkId.isReadOnly;
+        entry.isSpecial = linkId.isSpecial;
+        entry.isDirectory = linkId.isDirectory;
+        entry.isRegularFile = linkId.isRegularFile;
+        entry.size = linkId.isRegularFile ? linkId.size : 0ULL;
+#if defined(__APPLE__)
+        entry.modifiedSysTime = SysTimeFromTimespec(st.st_mtimespec);
+#else
+        entry.modifiedSysTime = SysTimeFromTimespec(st.st_mtim);
+#endif
+
+        if (!handleEntry(std::move(entry))) {
+            return;
+        }
+    }
 #endif
 }
 

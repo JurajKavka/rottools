@@ -16,6 +16,39 @@ int ResolveMinColumnWidth(int configuredWidth, int defaultMin) {
     return defaultMin;
 }
 
+void CaptureExpandedNodes(const wxDataViewCtrl* ctrl, const FileTreeViewModel::ModelNode* parent,
+                          std::set<wxString>& outExpanded) {
+    if (parent == nullptr) {
+        return;
+    }
+    for (const auto& child : parent->children) {
+        if (!child->data.isContainer) {
+            continue;
+        }
+        if (!child->isPlaceholder && !child->data.id.IsEmpty() &&
+            ctrl->IsExpanded(FileTreeViewModel::ItemFromNode(child.get()))) {
+            outExpanded.insert(child->data.id);
+        }
+        CaptureExpandedNodes(ctrl, child.get(), outExpanded);
+    }
+}
+
+void RestoreExpandedNodes(wxDataViewCtrl* ctrl, const FileTreeViewModel::ModelNode* parent,
+                          const std::set<wxString>& expandedIds) {
+    if (parent == nullptr) {
+        return;
+    }
+    for (const auto& child : parent->children) {
+        if (!child->data.isContainer) {
+            continue;
+        }
+        if (!child->isPlaceholder && !child->data.id.IsEmpty() && expandedIds.contains(child->data.id)) {
+            ctrl->Expand(FileTreeViewModel::ItemFromNode(child.get()));
+        }
+        RestoreExpandedNodes(ctrl, child.get(), expandedIds);
+    }
+}
+
 }  // namespace
 
 FileTreeViewPanel::FileTreeViewPanel(wxWindow* parent) : FileTreeViewPanel(parent, {}, {}) {}
@@ -430,35 +463,17 @@ void FileTreeViewPanel::CollectNodes(const ModelNode* parent, std::vector<ModelN
 }
 
 FileTreeViewPanel::ModelNode* FileTreeViewPanel::FindNodeById(const wxString& id) const {
-    if (id.IsEmpty()) {
-        return nullptr;
-    }
-    std::vector<ModelNode*> nodes;
-    CollectNodes(m_model->GetRootNode(), nodes, true, false);
-    const auto it = std::ranges::find_if(nodes, [&id](const ModelNode* node) { return node->data.id == id; });
-    return it == nodes.end() ? nullptr : *it;
+    return m_model->FindNodeById(id);
 }
 
 std::set<wxString> FileTreeViewPanel::CaptureExpandedIds() const {
     std::set<wxString> expanded;
-    std::vector<ModelNode*> nodes;
-    CollectNodes(m_model->GetRootNode(), nodes, true, false);
-    for (const ModelNode* node : nodes) {
-        if (node->data.isContainer && m_dataViewCtrl->IsExpanded(FileTreeViewModel::ItemFromNode(node))) {
-            expanded.insert(node->data.id);
-        }
-    }
+    CaptureExpandedNodes(m_dataViewCtrl, m_model->GetRootNode(), expanded);
     return expanded;
 }
 
 void FileTreeViewPanel::RestoreExpandedIds(const std::set<wxString>& expandedIds) {
-    std::vector<ModelNode*> nodes;
-    CollectNodes(m_model->GetRootNode(), nodes, true, false);
-    for (const ModelNode* node : nodes) {
-        if (node->data.isContainer && expandedIds.contains(node->data.id)) {
-            m_dataViewCtrl->Expand(FileTreeViewModel::ItemFromNode(node));
-        }
-    }
+    RestoreExpandedNodes(m_dataViewCtrl, m_model->GetRootNode(), expandedIds);
 }
 
 void FileTreeViewPanel::ExpandAllContainers(const ModelNode* parent) {
@@ -489,10 +504,12 @@ void FileTreeViewPanel::ScrollToNode(const ModelNode* node) {
     if (node == nullptr) {
         return;
     }
-    std::vector<ModelNode*> nodes;
-    CollectNodes(m_model->GetRootNode(), nodes, false, false);
-    if (!nodes.empty()) {
-        m_dataViewCtrl->EnsureVisible(FileTreeViewModel::ItemFromNode(nodes.back()));
+    const ModelNode* last = m_model->GetRootNode();
+    while (last != nullptr && !last->children.empty()) {
+        last = last->children.back().get();
+    }
+    if (last != nullptr && last != m_model->GetRootNode()) {
+        m_dataViewCtrl->EnsureVisible(FileTreeViewModel::ItemFromNode(last));
     }
     m_dataViewCtrl->EnsureVisible(FileTreeViewModel::ItemFromNode(node));
 }

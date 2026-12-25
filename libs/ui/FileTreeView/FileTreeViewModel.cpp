@@ -9,19 +9,23 @@
 
 namespace {
 
-std::unique_ptr<FileTreeViewModel::ModelNode> BuildModelNode(FileTreeViewNode spec,
-                                                             FileTreeViewModel::ModelNode* parent) {
+std::unique_ptr<FileTreeViewModel::ModelNode> BuildModelNode(
+    FileTreeViewNode spec, FileTreeViewModel::ModelNode* parent,
+    std::map<wxString, FileTreeViewModel::ModelNode*>& nodesById) {
     std::vector<FileTreeViewNode> childSpecs = std::move(spec.children);
     spec.children.clear();
 
     auto node = std::make_unique<FileTreeViewModel::ModelNode>();
     node->data = std::move(spec);
     node->parent = parent;
+    if (!node->data.id.IsEmpty()) {
+        nodesById.try_emplace(node->data.id, node.get());
+    }
 
     if (node->data.isContainer) {
         node->children.reserve(childSpecs.size());
         for (FileTreeViewNode& childSpec : childSpecs) {
-            node->children.push_back(BuildModelNode(std::move(childSpec), node.get()));
+            node->children.push_back(BuildModelNode(std::move(childSpec), node.get(), nodesById));
         }
         if (node->data.hasLazyChildren && node->children.empty()) {
             auto placeholder = std::make_unique<FileTreeViewModel::ModelNode>();
@@ -49,17 +53,27 @@ void FileTreeViewModel::ReplaceRoot(std::vector<FileTreeViewNode> rootNodes) {
     auto newRoot = std::make_unique<ModelNode>();
     newRoot->data.isContainer = true;
     newRoot->children.reserve(rootNodes.size());
+    std::map<wxString, ModelNode*> newNodesById;
     for (FileTreeViewNode& spec : rootNodes) {
-        newRoot->children.push_back(BuildModelNode(std::move(spec), newRoot.get()));
+        newRoot->children.push_back(BuildModelNode(std::move(spec), newRoot.get(), newNodesById));
     }
     // Notify views to drop cached item pointers before destroying old nodes.
     BeforeReset();
+    m_nodesById = std::move(newNodesById);
     m_root = std::move(newRoot);
     AfterReset();
 }
 
 FileTreeViewModel::ModelNode* FileTreeViewModel::GetRootNode() const {
     return m_root.get();
+}
+
+FileTreeViewModel::ModelNode* FileTreeViewModel::FindNodeById(const wxString& id) const {
+    if (id.IsEmpty()) {
+        return nullptr;
+    }
+    const auto it = m_nodesById.find(id);
+    return it == m_nodesById.end() ? nullptr : it->second;
 }
 
 FileTreeViewModel::ModelNode* FileTreeViewModel::NodeFromItem(const wxDataViewItem& item) {

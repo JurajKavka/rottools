@@ -85,12 +85,8 @@ class FileTreeViewDemoFrame final : public wxFrame {
              .extraColumns = {"--", "2026-12-11 17:45"},
              .children =
                  {
-                     {.id = "src/main.cpp",
-                      .label = "main.cpp",
-                      .extraColumns = {"4.2 KB", "2026-12-11 17:45"}},
-                     {.id = "src/panel.cpp",
-                      .label = "panel.cpp",
-                      .extraColumns = {"18.4 KB", "2026-12-11 16:20"}},
+                     {.id = "src/main.cpp", .label = "main.cpp", .extraColumns = {"4.2 KB", "2026-12-11 17:45"}},
+                     {.id = "src/panel.cpp", .label = "panel.cpp", .extraColumns = {"18.4 KB", "2026-12-11 16:20"}},
                  }},
             {.id = "docs",
              .label = "docs",
@@ -166,9 +162,7 @@ class FileTreeViewDemoFrame final : public wxFrame {
         m_statusLabel->SetLabel("Loading 'plugins' children...");
         CallAfter([this] {
             std::vector<FileTreeViewNode> lazyChildren = {
-                {.id = "plugins/markdown.so",
-                 .label = "markdown.so",
-                 .extraColumns = {"64.0 KB", "2026-12-11 12:00"}},
+                {.id = "plugins/markdown.so", .label = "markdown.so", .extraColumns = {"64.0 KB", "2026-12-11 12:00"}},
                 {.id = "plugins/notes.md",
                  .label = "notes.md",
                  .icon = rottools::ui::icons::MarkdownFile(),

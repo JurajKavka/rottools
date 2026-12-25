@@ -1,9 +1,12 @@
 #pragma once
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <optional>
+#include <set>
 #include <string>
 #include <system_error>
 #include <vector>
@@ -63,14 +66,37 @@ struct TrashOutcome {
     }
 };
 
+struct DirectoryEntryInfo {
+    std::filesystem::path path;
+    std::string name;
+    std::uint64_t size = 0;
+    std::optional<std::chrono::system_clock::time_point> modifiedSysTime;
+    bool isRegularFile = false;
+    bool isDirectory = false;
+    bool isSymlink = false;
+    bool isSpecial = false;
+    bool isHidden = false;
+    bool isReadOnly = false;
+};
+
+struct DirectoryEnumerateFilter {
+    bool showHidden = false;
+    bool includeSymlinks = true;
+    const std::set<std::string>* allowedExtensions = nullptr;
+};
+
 /// Returns false when the operation has been cancelled and copying must stop immediately.
 using ChunkProgressHandler = std::function<bool(std::uintmax_t bytesCopied, std::uintmax_t totalBytes)>;
 using CancelCheckHandler = std::function<bool()>;
+using DirectoryEntryHandler = std::function<bool(DirectoryEntryInfo&&)>;
 
 [[nodiscard]] FileErrorKind ClassifyError(const std::error_code& ec) noexcept;
 [[nodiscard]] bool IsDisconnectOrMediaError(FileErrorKind kind) noexcept;
 
 [[nodiscard]] FileIdentity InspectPath(const std::filesystem::path& path, bool followSymlinks, std::error_code& ec);
+void EnumerateDirectory(const std::filesystem::path& directory, const DirectoryEnumerateFilter& filter,
+                        const CancelCheckHandler& handleIsCancelled, const DirectoryEntryHandler& handleEntry,
+                        std::error_code& ec);
 
 [[nodiscard]] VolumeInfo QueryVolumeInfo(const std::filesystem::path& path, std::error_code& ec);
 [[nodiscard]] std::vector<VolumeInfo> ListMountedVolumes(std::error_code& ec);

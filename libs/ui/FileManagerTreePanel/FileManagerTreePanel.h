@@ -3,7 +3,9 @@
 #include <wx/bmpbndl.h>
 #include <wx/filename.h>
 
+#include <chrono>
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <map>
 #include <optional>
@@ -203,6 +205,17 @@ class FileManagerTreePanel final : public FileTreeViewPanel {
         bool isParentNav = false;
     };
 
+    struct CachedItem {
+        std::filesystem::path path;
+        bool isDirectory = false;
+    };
+
+    struct BuildContext {
+        std::vector<wxFileName> cutPaths;
+        std::chrono::system_clock::time_point sysNow;
+        std::filesystem::file_time_type fileNow;
+    };
+
     AsyncFileManager::Manager& m_fileManager;
     ViewMode m_viewMode = ViewMode::FlatList;
     bool m_showMetadataColumns = false;
@@ -214,7 +227,7 @@ class FileManagerTreePanel final : public FileTreeViewPanel {
     std::map<AsyncFileManager::JobId, PendingMutationJob> m_mutationJobs;
 
     std::map<wxString, std::vector<AsyncFileManager::DirectoryItem>> m_scannedEntries;
-    std::map<wxString, AsyncFileManager::DirectoryItem> m_itemById;
+    std::map<wxString, CachedItem> m_itemById;
     std::set<wxString> m_expandedRelDirs;
 
     AsyncFileManager::DirectoryListOptions m_listOptions;
@@ -233,14 +246,13 @@ class FileManagerTreePanel final : public FileTreeViewPanel {
     void PruneExpandedSubtree(const wxFileName& directory);
     void RemapExpandedSubtree(const wxString& oldRelDir, const wxString& newRelDir, const wxFileName& oldPath);
     void RebuildViewTree(const std::optional<wxString>& selectId, ScrollBehavior scrollBehavior);
-    [[nodiscard]] std::vector<FileTreeViewNode> BuildChildNodes(const wxString& relDir);
+    [[nodiscard]] std::vector<FileTreeViewNode> BuildChildNodes(const wxString& relDir, const BuildContext& context);
     [[nodiscard]] wxFileName ResolveRelativeDir(const wxString& relDir) const;
     [[nodiscard]] std::optional<ResolvedEntry> ResolveItem(const wxString& id) const;
     [[nodiscard]] wxFileName ResolveCreationDirectory(const wxString& clickedId) const;
     [[nodiscard]] wxFileName ResolvePasteDirectory(const wxString& clickedId) const;
     [[nodiscard]] std::optional<ResolvedEntry> GetFocusedEntry() const;
     [[nodiscard]] static wxString MakeRelativeId(const wxString& relDir, const wxString& entryName);
-    [[nodiscard]] bool IsPathCut(const wxFileName& path) const;
 
     void ApplySelectedFileType();
     void SetShowHiddenFiles(bool showHidden);

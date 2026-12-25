@@ -106,17 +106,23 @@ wxString FormatFileSize(std::uintmax_t bytes) {
     return wxString::Format("%.1f GB", static_cast<double>(bytes) / (1024.0 * 1024.0 * 1024.0));
 }
 
-wxString FormatModifiedTime(std::filesystem::file_time_type modifiedTime) {
+wxString FormatModifiedTime(std::filesystem::file_time_type modifiedTime, std::chrono::system_clock::time_point sysNow,
+                            std::filesystem::file_time_type fileNow) {
     if (modifiedTime == std::filesystem::file_time_type{}) {
         return {};
     }
-    const auto sysNow = std::chrono::system_clock::now();
-    const auto fileNow = std::filesystem::file_time_type::clock::now();
     const auto sysTime =
         std::chrono::time_point_cast<std::chrono::system_clock::duration>(modifiedTime - fileNow + sysNow);
     const std::time_t rawTime = std::chrono::system_clock::to_time_t(sysTime);
     const wxDateTime dt(rawTime);
     return dt.IsValid() ? dt.Format("%Y-%m-%d %H:%M") : wxString{};
+}
+
+bool IsPathInList(const wxFileName& path, const std::vector<wxFileName>& paths) {
+    if (!path.IsOk() || paths.empty()) {
+        return false;
+    }
+    return std::ranges::any_of(paths, [&path](const wxFileName& candidate) { return IsSameFilePath(path, candidate); });
 }
 
 std::error_code ResolveEventError(const AsyncFileManagerResultEvent& event) {
@@ -417,6 +423,16 @@ void FileManagerTreePanel::RemapExpandedSubtree(const wxString& oldRelDir, const
 void FileManagerTreePanel::RebuildViewTree(const std::optional<wxString>& selectId, ScrollBehavior scrollBehavior) {
     m_itemById.clear();
 
+    BuildContext context;
+    if (const auto clipboard = FileManagerClipboard::GetFiles();
+        clipboard && clipboard->operation == FileManagerClipboard::Operation::Cut) {
+        context.cutPaths = clipboard->files;
+    }
+    if (m_showMetadataColumns) {
+        context.sysNow = std::chrono::system_clock::now();
+        context.fileNow = std::filesystem::file_time_type::clock::now();
+    }
+
     std::vector<FileTreeViewNode> rootNodes;
     FileTreeViewNode parentNode;
     parentNode.id = kParentDirectoryEntry;
@@ -429,7 +445,7 @@ void FileManagerTreePanel::RebuildViewTree(const std::optional<wxString>& select
     }
     rootNodes.push_back(std::move(parentNode));
 
-    std::vector<FileTreeViewNode> rootChildren = BuildChildNodes(wxEmptyString);
+    std::vector<FileTreeViewNode> rootChildren = BuildChildNodes(wxEmptyString, context);
     rootNodes.reserve(rootNodes.size() + rootChildren.size());
     rootNodes.insert(rootNodes.end(), std::make_move_iterator(rootChildren.begin()),
                      std::make_move_iterator(rootChildren.end()));
@@ -443,7 +459,8 @@ void FileManagerTreePanel::RebuildViewTree(const std::optional<wxString>& select
     }
 }
 
-std::vector<FileTreeViewNode> FileManagerTreePanel::BuildChildNodes(const wxString& relDir) {
+std::vector<FileTreeViewNode> FileManagerTreePanel::BuildChildNodes(const wxString& relDir,
+                                                                    const BuildContext& context) {
     std::vector<FileTreeViewNode> nodes;
     const auto it = m_scannedEntries.find(relDir);
     if (it == m_scannedEntries.end()) {
@@ -454,15 +471,16 @@ std::vector<FileTreeViewNode> FileManagerTreePanel::BuildChildNodes(const wxStri
     for (const AsyncFileManager::DirectoryItem& entry : it->second) {
         const wxString entryName = FromFilesystemPath(entry.path.filename());
         const wxString entryId = MakeRelativeId(relDir, entryName);
-        const wxFileName entryWxPath = ToWxFileName(entry.path, entry.isDirectory);
-        m_itemById[entryId] = entry;
+        m_itemById.emplace(entryId, CachedItem{.path = entry.path, .isDirectory = entry.isDirectory});
 
         FileTreeViewNode node;
         node.id = entryId;
         node.label = entryName;
         node.isContainer = (m_viewMode == ViewMode::Tree) && entry.isDirectory;
-        node.hasLazyChildren = node.isContainer && !m_scannedEntries.contains(entryId);
-        node.disabled = IsPathCut(entryWxPath);
+        const bool isScannedContainer = node.isContainer && m_scannedEntries.contains(entryId);
+        node.hasLazyChildren = node.isContainer && !isScannedContainer;
+        node.disabled =
+            !context.cutPaths.empty() && IsPathInList(ToWxFileName(entry.path, entry.isDirectory), context.cutPaths);
         node.searchable = true;
 
         if (entry.isDirectory) {
@@ -473,11 +491,11 @@ std::vector<FileTreeViewNode> FileManagerTreePanel::BuildChildNodes(const wxStri
 
         if (m_showMetadataColumns) {
             const wxString sizeStr = entry.isDirectory ? wxString("--") : FormatFileSize(entry.size);
-            node.extraColumns = {sizeStr, FormatModifiedTime(entry.modifiedTime)};
+            node.extraColumns = {sizeStr, FormatModifiedTime(entry.modifiedTime, context.sysNow, context.fileNow)};
         }
 
-        if (node.isContainer && m_scannedEntries.contains(entryId)) {
-            node.children = BuildChildNodes(entryId);
+        if (isScannedContainer) {
+            node.children = BuildChildNodes(entryId, context);
         }
         nodes.push_back(std::move(node));
     }
@@ -525,7 +543,7 @@ std::optional<FileManagerTreePanel::ResolvedEntry> FileManagerTreePanel::Resolve
     if (it == m_itemById.end()) {
         return std::nullopt;
     }
-    const AsyncFileManager::DirectoryItem& item = it->second;
+    const CachedItem& item = it->second;
     const wxFileName wxPath = ToWxFileName(item.path, item.isDirectory);
     if (!wxPath.IsOk()) {
         return std::nullopt;
@@ -573,18 +591,6 @@ std::optional<FileManagerTreePanel::ResolvedEntry> FileManagerTreePanel::GetFocu
 
 wxString FileManagerTreePanel::MakeRelativeId(const wxString& relDir, const wxString& entryName) {
     return relDir.IsEmpty() ? entryName : (relDir + "/" + entryName);
-}
-
-bool FileManagerTreePanel::IsPathCut(const wxFileName& path) const {
-    if (!path.IsOk()) {
-        return false;
-    }
-    const auto clipboard = FileManagerClipboard::GetFiles();
-    if (!clipboard || clipboard->operation != FileManagerClipboard::Operation::Cut) {
-        return false;
-    }
-    return std::ranges::any_of(clipboard->files,
-                               [&path](const wxFileName& cutPath) { return IsSameFilePath(path, cutPath); });
 }
 
 void FileManagerTreePanel::ApplySelectedFileType() {

@@ -2004,81 +2004,100 @@ void ExecuteListDirectoryJob(JobRecord& job, AsyncFileManagerResultEvent& result
     std::vector<DirectoryItem> streamingChunk;
     std::size_t batchIndex = 0;
 
+    const auto sysNow = std::chrono::system_clock::now();
+    const auto fileNow = fs::file_time_type::clock::now();
+    const auto toFileTime = [sysNow, fileNow](std::chrono::system_clock::time_point sysTp) {
+        return std::chrono::time_point_cast<fs::file_time_type::duration>(sysTp - sysNow + fileNow);
+    };
+
+    const Platform::DirectoryEnumerateFilter filter{
+        .showHidden = job.listOptions.showHidden,
+        .includeSymlinks = job.listOptions.includeSymlinks,
+        .allowedExtensions = allowedExtensions.empty() ? nullptr : &allowedExtensions,
+    };
+
+    bool cancelled = false;
     std::error_code iterEc;
-    for (fs::directory_iterator it(job.destinationPath, fs::directory_options::skip_permission_denied, iterEc);
-         !iterEc && it != fs::directory_iterator{}; it.increment(iterEc)) {
-        if (job.cancelRequested.load(std::memory_order_relaxed)) {
-            resultEvent.outcome = JobOutcome::Cancelled;
-            resultEvent.errorKind = FileErrorKind::Cancelled;
-            resultEvent.error = std::make_error_code(std::errc::operation_canceled);
-            return;
-        }
+    Platform::EnumerateDirectory(
+        job.destinationPath, filter,
+        [&job, &cancelled]() {
+            if (job.cancelRequested.load(std::memory_order_relaxed)) {
+                cancelled = true;
+                return true;
+            }
+            return false;
+        },
+        [&](Platform::DirectoryEntryInfo&& entry) -> bool {
+            if (job.cancelRequested.load(std::memory_order_relaxed)) {
+                cancelled = true;
+                return false;
+            }
 
-        const fs::path entryPath = it->path();
-        std::error_code entryEc;
-        const Platform::FileIdentity linkId = Platform::InspectPath(entryPath, false, entryEc);
-        if (entryEc) {
-            continue;
-        }
+            DirectoryItem item;
+            item.path = std::move(entry.path);
+            item.name = std::move(entry.name);
+            item.isSymlink = entry.isSymlink;
+            item.isHidden = entry.isHidden;
+            item.isReadOnly = entry.isReadOnly;
+            item.isSpecial = entry.isSpecial;
+            item.isDirectory = entry.isDirectory;
+            item.isRegularFile = entry.isRegularFile;
+            item.size = entry.isRegularFile ? entry.size : 0ULL;
+            if (entry.modifiedSysTime) {
+                item.modifiedTime = toFileTime(*entry.modifiedSysTime);
+            }
 
-        if (linkId.isSymlink && !job.listOptions.includeSymlinks) {
-            continue;
-        }
-        if (linkId.isHidden && !job.listOptions.showHidden) {
-            continue;
-        }
-
-        DirectoryItem item;
-        item.path = entryPath;
-        item.name = entryPath.filename().string();
-        item.isSymlink = linkId.isSymlink;
-        item.isHidden = linkId.isHidden;
-        item.isReadOnly = linkId.isReadOnly;
-        item.isSpecial = linkId.isSpecial;
-        item.isDirectory = linkId.isDirectory;
-        item.isRegularFile = linkId.isRegularFile;
-        item.size = linkId.isRegularFile ? linkId.size : 0ULL;
-
-        std::error_code timeEc;
-        item.modifiedTime = fs::last_write_time(entryPath, timeEc);
-
-        if (linkId.isSymlink) {
-            std::error_code readLinkEc;
-            item.symlinkTarget = fs::read_symlink(entryPath, readLinkEc);
-            if (job.listOptions.resolveSymlinkTargets) {
-                std::error_code targetEc;
-                const Platform::FileIdentity targetId = Platform::InspectPath(entryPath, true, targetEc);
-                if (targetEc) {
-                    item.isBrokenSymlink = true;
-                } else {
-                    item.isDirectory = targetId.isDirectory;
-                    item.isRegularFile = targetId.isRegularFile;
-                    item.isSpecial = targetId.isSpecial;
-                    item.size = targetId.isRegularFile ? targetId.size : 0ULL;
+            if (entry.isSymlink) {
+                std::error_code readLinkEc;
+                item.symlinkTarget = fs::read_symlink(item.path, readLinkEc);
+                if (job.listOptions.resolveSymlinkTargets) {
+                    std::error_code targetEc;
+                    const Platform::FileIdentity targetId = Platform::InspectPath(item.path, true, targetEc);
+                    if (targetEc) {
+                        item.isBrokenSymlink = true;
+                    } else {
+                        item.isDirectory = targetId.isDirectory;
+                        item.isRegularFile = targetId.isRegularFile;
+                        item.isSpecial = targetId.isSpecial;
+                        item.size = targetId.isRegularFile ? targetId.size : 0ULL;
+                        std::error_code timeEc;
+                        const fs::file_time_type targetTime = fs::last_write_time(item.path, timeEc);
+                        if (!timeEc) {
+                            item.modifiedTime = targetTime;
+                        }
+                    }
                 }
             }
-        }
 
-        if (!item.isDirectory && !allowedExtensions.empty()) {
-            const std::string ext = ToLowerAscii(entryPath.extension().string());
-            if (!allowedExtensions.contains(ext)) {
-                continue;
+            if (!item.isDirectory && !allowedExtensions.empty()) {
+                const std::string ext = ToLowerAscii(item.path.extension().string());
+                if (!allowedExtensions.contains(ext)) {
+                    return true;
+                }
             }
-        }
 
-        if (job.listOptions.batchChunkSize > 0) {
-            streamingChunk.push_back(item);
-            if (streamingChunk.size() >= job.listOptions.batchChunkSize) {
-                auto* batchEvent = new AsyncFileManagerDirectoryEvent(wxEVT_ASYNC_FM_DIRECTORY_BATCH, wxID_ANY);
-                batchEvent->jobId = job.jobId;
-                batchEvent->directory = job.destinationPath;
-                batchEvent->batchIndex = batchIndex++;
-                batchEvent->items = std::move(streamingChunk);
-                streamingChunk.clear();
-                QueueEventSafely(job, batchEvent);
+            if (job.listOptions.batchChunkSize > 0) {
+                streamingChunk.push_back(item);
+                if (streamingChunk.size() >= job.listOptions.batchChunkSize) {
+                    auto* batchEvent = new AsyncFileManagerDirectoryEvent(wxEVT_ASYNC_FM_DIRECTORY_BATCH, wxID_ANY);
+                    batchEvent->jobId = job.jobId;
+                    batchEvent->directory = job.destinationPath;
+                    batchEvent->batchIndex = batchIndex++;
+                    batchEvent->items = std::move(streamingChunk);
+                    streamingChunk.clear();
+                    QueueEventSafely(job, batchEvent);
+                }
             }
-        }
-        allItems.push_back(std::move(item));
+            allItems.push_back(std::move(item));
+            return true;
+        },
+        iterEc);
+
+    if (cancelled || job.cancelRequested.load(std::memory_order_relaxed)) {
+        resultEvent.outcome = JobOutcome::Cancelled;
+        resultEvent.errorKind = FileErrorKind::Cancelled;
+        resultEvent.error = std::make_error_code(std::errc::operation_canceled);
+        return;
     }
 
     if (job.listOptions.batchChunkSize > 0 && !streamingChunk.empty()) {
