@@ -7,11 +7,11 @@
         rotpad-run rotpad-run-fg rotpad-package rotpad-icons rotpad-clean \
         rotcsv rotcsv-all rotcsv-dev rotcsv-build rotcsv-rebuild \
         rotcsv-run rotcsv-run-fg rotcsv-package rotcsv-icons rotcsv-clean \
-        run-filetree run-keyboardbindings run-flatbuttons run-headerpanel run-icons run-htmlsource run-texteditor run-scintillatexteditor \
+        run-filetree run-filemanagerclipboard run-filetreeview run-filemanagertree run-keyboardbindings run-flatbuttons run-headerpanel run-icons run-htmlsource run-texteditor run-scintillatexteditor \
         run-textfilepreviewdialog run-printlayoutdialog \
-        run-dirscan run-md2html run-helpers run-filemanager run-csvparser run-csveditor run-csvfilepreviewdialog run-syntaxhighlighter \
-        build-icons build-texteditor build-scintillatexteditor build-textfilepreviewdialog build-printlayoutdialog build-csveditor build-csvfilepreviewdialog \
-        build-webview build-filedrop \
+        run-dirscan run-md2html run-helpers run-filemanager run-asyncfilemanager run-csvparser run-csveditor run-csvfilepreviewdialog run-syntaxhighlighter \
+        build-icons build-filemanagerclipboard build-filetreeview build-filemanagertree build-texteditor build-scintillatexteditor build-textfilepreviewdialog build-printlayoutdialog build-csveditor build-csvfilepreviewdialog \
+        build-asyncfilemanager build-webview build-filedrop \
         format check clean _demos
 
 ##@ General
@@ -152,6 +152,24 @@ run-filetree: _demos   ## FileBrowserTreePanel   (rottools::ui_filetree)
 	cmake --build build --target rottools_ui_filetree_app
 	./build/libs/ui/FileBrowserTreePanel/rottools_ui_filetree_app
 
+build-filemanagerclipboard: _demos ## Build FileManagerClipboard smoke app (rottools::ui_filemanagerclipboard)
+	cmake --build build --target rottools_ui_filemanagerclipboard_app
+
+run-filemanagerclipboard: build-filemanagerclipboard ## Run FileManagerClipboard smoke app (rottools::ui_filemanagerclipboard)
+	./build/libs/ui/FileManagerClipboard/rottools_ui_filemanagerclipboard_app
+
+build-filetreeview: _demos ## Build FileTreeView smoke app (rottools::ui_filetreeview)
+	cmake --build build --target rottools_ui_filetreeview_app
+
+run-filetreeview: build-filetreeview ## Run FileTreeView smoke app (rottools::ui_filetreeview)
+	./build/libs/ui/FileTreeView/rottools_ui_filetreeview_app
+
+build-filemanagertree: _demos ## Build FileManagerTreePanel smoke app (rottools::ui_filemanagertree)
+	cmake --build build --target rottools_ui_filemanagertree_app
+
+run-filemanagertree: build-filemanagertree ## Run FileManagerTreePanel smoke app (rottools::ui_filemanagertree)
+	./build/libs/ui/FileManagerTreePanel/rottools_ui_filemanagertree_app
+
 run-keyboardbindings: _demos ## KeyboardBindings focus and dispatch demo
 	cmake --build build --target rottools_ui_keyboardbindings_app
 	./build/libs/ui/KeyboardBindings/rottools_ui_keyboardbindings_app
@@ -215,6 +233,12 @@ run-syntaxhighlighter: _demos ## Run SyntaxHighlighter smoke app
 run-filemanager: _demos ## FileManagerBackend    (rottools::filemanager)
 	cmake --build build --target rottools_filemanager_app
 	./build/libs/backend/FileManagerBackend/rottools_filemanager_app
+
+build-asyncfilemanager: _demos ## Build AsyncFileManager smoke app (rottools::asyncfilemanager)
+	cmake --build build --target rottools_asyncfilemanager_app
+
+run-asyncfilemanager: build-asyncfilemanager ## AsyncFileManager      (rottools::asyncfilemanager)
+	./build/libs/backend/AsyncFileManager/rottools_asyncfilemanager_app
 
 run-md2html: _demos    ## MarkdownToHtmlAsync    (rottools::md2html)
 	cmake --build build --target rottools_md2html_app
