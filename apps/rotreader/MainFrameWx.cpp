@@ -92,6 +92,7 @@ MainFrameWx::MainFrameWx( wxWindow* parent, wxWindowID id, const wxString& title
 	wxMenuItem* m_toggleMarkdownEditorPanelMenuItem;
 	m_toggleMarkdownEditorPanelMenuItem = new wxMenuItem( m_viewMenu, wxID_TOGGLE_MARKDOWN_EDITOR_PANEL_MENU_ITEM, wxString( _("Markdown Editor") ) , wxEmptyString, wxITEM_CHECK );
 	m_viewMenu->Append( m_toggleMarkdownEditorPanelMenuItem );
+	m_toggleMarkdownEditorPanelMenuItem->Enable( false );
 
 	m_themeSubmenu = new wxMenu();
 	wxMenuItem* m_themeSubmenuItem = new wxMenuItem( m_viewMenu, wxID_ANY, _("Theme"), wxEmptyString, wxITEM_NORMAL, m_themeSubmenu );
@@ -111,6 +112,7 @@ MainFrameWx::MainFrameWx( wxWindow* parent, wxWindowID id, const wxString& title
 	wxMenuItem* m_toggleHtmlSourcePanelMenuItem;
 	m_toggleHtmlSourcePanelMenuItem = new wxMenuItem( m_moreOptionsSubmenu, wxID_TOGGLE_HTML_SOURCE_PANEL_MENU_ITEM, wxString( _("HTML Source") ) , wxEmptyString, wxITEM_CHECK );
 	m_moreOptionsSubmenu->Append( m_toggleHtmlSourcePanelMenuItem );
+	m_toggleHtmlSourcePanelMenuItem->Enable( false );
 
 	m_viewMenu->Append( m_moreOptionsSubmenuItem );
 

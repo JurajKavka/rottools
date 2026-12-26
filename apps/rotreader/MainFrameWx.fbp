@@ -306,7 +306,7 @@
           <object class="wxMenuItem" expanded="false">
             <property name="bitmap"></property>
             <property name="checked">0</property>
-            <property name="enabled">1</property>
+            <property name="enabled">0</property>
             <property name="help"></property>
             <property name="id">wxID_TOGGLE_MARKDOWN_EDITOR_PANEL_MENU_ITEM</property>
             <property name="kind">wxITEM_CHECK</property>
@@ -356,7 +356,7 @@
             <object class="wxMenuItem" expanded="false">
               <property name="bitmap"></property>
               <property name="checked">0</property>
-              <property name="enabled">1</property>
+              <property name="enabled">0</property>
               <property name="help"></property>
               <property name="id">wxID_TOGGLE_HTML_SOURCE_PANEL_MENU_ITEM</property>
               <property name="kind">wxITEM_CHECK</property>

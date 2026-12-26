@@ -1508,6 +1508,8 @@ void MainFrame::RefreshBrowserWatcher() {
 void MainFrame::HandleMarkdownDocumentChanged(const MarkdownEditorPanel::DocumentChange& change) {
     m_currentDocument = change.filePath;
     toolBar->EnableTool(m_editTool->GetId(), true);
+    m_viewMenu->Enable(wxID_TOGGLE_MARKDOWN_EDITOR_PANEL_MENU_ITEM, true);
+    m_viewMenu->Enable(wxID_TOGGLE_HTML_SOURCE_PANEL_MENU_ITEM, true);
 
     if (change.filePath.IsOk()) {
         SetTitle(change.filePath.GetFullName() + " - " + kApplicationTitle);
