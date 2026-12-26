@@ -1,6 +1,7 @@
 #include <wx/filename.h>
 #include <wx/wx.h>
 
+#include "AsyncFileManager.h"
 #include "MainFrame.h"
 
 class RotcsvApp final : public wxApp {
@@ -9,6 +10,9 @@ class RotcsvApp final : public wxApp {
 #ifdef __WXOSX__
     void MacOpenFiles(const wxArrayString& fileNames) override;
 #endif
+
+   private:
+    AsyncFileManager::Manager m_fileManager;
 };
 
 wxIMPLEMENT_APP(RotcsvApp);
@@ -21,7 +25,7 @@ bool RotcsvApp::OnInit() {
     OSXEnableAutomaticTabbing(false);
 #endif
 
-    auto* frame = new MainFrame(nullptr);
+    auto* frame = new MainFrame(nullptr, m_fileManager);
     frame->Show(true);
 
     if (argc > 1) {
@@ -45,7 +49,7 @@ void RotcsvApp::MacOpenFiles(const wxArrayString& fileNames) {
         }
     }
     if (frame == nullptr) {
-        frame = new MainFrame(nullptr);
+        frame = new MainFrame(nullptr, m_fileManager);
         frame->Show(true);
     }
     frame->HandleOpenFile(wxFileName(fileNames[0]));

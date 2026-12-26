@@ -1,6 +1,7 @@
 #include <wx/filename.h>
 #include <wx/wx.h>
 
+#include "AsyncFileManager.h"
 #include "MainFrame.h"
 
 class RotpadApp final : public wxApp {
@@ -9,6 +10,9 @@ class RotpadApp final : public wxApp {
 #ifdef __WXOSX__
     void MacOpenFiles(const wxArrayString& fileNames) override;
 #endif
+
+   private:
+    AsyncFileManager::Manager m_fileManager;
 };
 
 wxIMPLEMENT_APP(RotpadApp);
@@ -21,7 +25,7 @@ bool RotpadApp::OnInit() {
     OSXEnableAutomaticTabbing(false);
 #endif
 
-    auto* frame = new MainFrame(nullptr);
+    auto* frame = new MainFrame(nullptr, m_fileManager);
     frame->Show(true);
 
     // Linux and Windows desktop shells pass the selected document as a
@@ -51,7 +55,7 @@ void RotpadApp::MacOpenFiles(const wxArrayString& fileNames) {
         }
     }
     if (frame == nullptr) {
-        frame = new MainFrame(nullptr);
+        frame = new MainFrame(nullptr, m_fileManager);
         frame->Show(true);
     }
     frame->HandleOpenTextFile(wxFileName(fileNames[0]));
