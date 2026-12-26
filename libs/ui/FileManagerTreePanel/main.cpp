@@ -86,8 +86,8 @@ class FileManagerTreeFrame final : public wxFrame {
     }
 
     void ApplyKeyboardLayout() {
-        const auto layout =
-            m_windowsKeysCheck->IsChecked() ? FileBrowserKeyboardLayout::LinuxStyle : FileBrowserKeyboardLayout::MacOsStyle;
+        const auto layout = m_windowsKeysCheck->IsChecked() ? FileBrowserKeyboardLayout::LinuxStyle
+                                                            : FileBrowserKeyboardLayout::MacOsStyle;
         m_panel->SetKeyboardLayout(layout);
     }
 

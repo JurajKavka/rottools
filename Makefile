@@ -158,11 +158,11 @@ build-filemanagerclipboard: _demos ## Build FileManagerClipboard smoke app (rott
 run-filemanagerclipboard: build-filemanagerclipboard ## Run FileManagerClipboard smoke app (rottools::ui_filemanagerclipboard)
 	./build/libs/ui/FileManagerClipboard/rottools_ui_filemanagerclipboard_app
 
-build-filetreeview: _demos ## Build FileTreeView smoke app (rottools::ui_filetreeview)
+build-filetreeview: _demos ## Build FileTreeViewPanel smoke app (rottools::ui_filetreeview)
 	cmake --build build --target rottools_ui_filetreeview_app
 
-run-filetreeview: build-filetreeview ## Run FileTreeView smoke app (rottools::ui_filetreeview)
-	./build/libs/ui/FileTreeView/rottools_ui_filetreeview_app
+run-filetreeview: build-filetreeview ## Run FileTreeViewPanel smoke app (rottools::ui_filetreeview)
+	./build/libs/ui/FileTreeViewPanel/rottools_ui_filetreeview_app
 
 build-filemanagertree: _demos ## Build FileManagerTreePanel smoke app (rottools::ui_filemanagertree)
 	cmake --build build --target rottools_ui_filemanagertree_app

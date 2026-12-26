@@ -2,6 +2,7 @@
 add_library(rottools_ui_filetreeview STATIC
     FileTreeViewModel.cpp
     FileTreeViewPanel.cpp
+    FileTreeViewPanelWx.cpp
 )
 add_library(rottools::ui_filetreeview ALIAS rottools_ui_filetreeview)
 

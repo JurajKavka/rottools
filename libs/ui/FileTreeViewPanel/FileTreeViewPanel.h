@@ -2,7 +2,6 @@
 
 #include <wx/dataview.h>
 #include <wx/intl.h>
-#include <wx/panel.h>
 #include <wx/string.h>
 
 #include <functional>
@@ -11,6 +10,7 @@
 #include <vector>
 
 #include "FileTreeViewModel.h"
+#include "FileTreeViewPanelWx.h"
 #include "HelperFunctions.h"
 #include "KeyboardBindings.h"
 
@@ -21,7 +21,7 @@ class wxMenu;
  * Renders caller-supplied FileTreeViewNode hierarchies in exact caller order,
  * with no path parsing, synthetic folders, sorting, or filesystem logic.
  */
-class FileTreeViewPanel : public wxPanel {
+class FileTreeViewPanel : public FileTreeViewPanelWx {
    public:
     struct ColumnSpec {
         wxString title;

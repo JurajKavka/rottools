@@ -54,7 +54,7 @@ void RestoreExpandedNodes(wxDataViewCtrl* ctrl, const FileTreeViewModel::ModelNo
 FileTreeViewPanel::FileTreeViewPanel(wxWindow* parent) : FileTreeViewPanel(parent, {}, {}) {}
 
 FileTreeViewPanel::FileTreeViewPanel(wxWindow* parent, Options options, Callbacks callbacks)
-    : wxPanel(parent),
+    : FileTreeViewPanelWx(parent),
       m_options(std::move(options)),
       m_callbacks(std::move(callbacks)),
       m_dataViewCtrl(new wxDataViewCtrl(this, wxID_ANY, wxDefaultPosition, wxDefaultSize,
@@ -65,9 +65,9 @@ FileTreeViewPanel::FileTreeViewPanel(wxWindow* parent, Options options, Callback
     m_dataViewCtrl->AssociateModel(m_model.get());
     RebuildColumns();
 
-    auto* sizer = new wxBoxSizer(wxVERTICAL);
-    sizer->Add(m_dataViewCtrl, 1, wxEXPAND | wxALL, 0);
-    SetSizer(sizer);
+    wxSizer* mainSizer = GetSizer();
+    mainSizer->Add(m_dataViewCtrl, 1, wxEXPAND | wxALL, 0);
+    Layout();
 
     Bind(wxEVT_IDLE, &FileTreeViewPanel::HandleIdle, this);
     Bind(wxEVT_SHOW, &FileTreeViewPanel::HandleShow, this);
