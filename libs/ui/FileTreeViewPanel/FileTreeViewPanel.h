@@ -106,6 +106,7 @@ class FileTreeViewPanel : public FileTreeViewPanelWx {
 
     void RebuildColumns();
     void ApplyConfiguredColumnWidths();
+    void FitSingleNameColumnToClientWidth();
     void ScheduleInitialColumnWidthsIfReady();
     static void CollectNodes(const ModelNode* parent, std::vector<ModelNode*>& outNodes, bool addressableOnly,
                              bool leavesOnly);
