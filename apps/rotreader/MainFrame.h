@@ -10,7 +10,7 @@
 
 #include "BookmarkStore.h"
 #include "CssThemes.h"
-#include "FileBrowserTreePanel.h"
+#include "FileManagerTreePanel.h"
 #include "FsWatcher.h"
 #include "MainFrameWx.h"
 #include "MarkdownEditorPanel.h"
@@ -29,10 +29,11 @@ class MainFrame : public MainFrameWx {
     };
 
     // Store a pointer to your custom panel
+    AsyncFileManager::Manager& m_fileManager;
     MarkdownPreviewPanel* m_markdownPreviewPanel = nullptr;
     HtmlSourcePanel* m_htmlSourcePanel = nullptr;
     MarkdownEditorPanel* m_markdownEditorPanel = nullptr;
-    FileBrowserTreePanel* m_fileBrowserPanel = nullptr;
+    FileManagerTreePanel* m_fileBrowserPanel = nullptr;
     wxMenuItem* m_macFileBrowserKeys = nullptr;
     wxMenuItem* m_windowsStyleFileBrowserKeys = nullptr;
     std::unique_ptr<BookmarkStore> m_bookmarkStore;
@@ -74,6 +75,7 @@ class MainFrame : public MainFrameWx {
     void HandleNewFileMenuItemClick(wxCommandEvent& event);
     void HandleCloseWindow(wxCloseEvent& event);
     void HandleOpenFileMenuItemClick(wxCommandEvent& event);
+    void HandleUpdateOpenMenuItem(wxUpdateUIEvent& event);
     void HandleEditToolClick(wxCommandEvent& event);
     void HandleSaveMenuItemClick(wxCommandEvent& event);
     void HandleSaveAsMenuItemClick(wxCommandEvent& event);
@@ -138,28 +140,31 @@ class MainFrame : public MainFrameWx {
     void RebuildBookmarksMenu(const std::vector<BookmarkStore::Bookmark>& bookmarks);
     void UpdateBookmarkCommands();
     MarkdownPreviewOptions GetPreviewOptions(ScrollBehavior scrollBehavior = ScrollBehavior::ResetToTop) const;
+    FileManagerTreePanel* CreateFileBrowserPanel(bool showMetadataColumns = false, bool showHiddenFiles = false,
+                                                 int fileTypeSelection = 0);
+    void HandleFileTreeBrowserDirectoryListError(const FileManagerTreePanel::DirectoryListError& error);
     void HandleFileTreeBrowserHomeRequested();
     void HandleFileTreeBrowserCloseRequested();
     std::optional<wxString> HandleFileTreeBrowserSelectFileName(const std::optional<wxString>& previousName);
-    void HandleFileTreeBrowserCreateFileError(const FileBrowserTreePanel::CreateFileError& error);
+    void HandleFileTreeBrowserCreateFileError(const FileManagerTreePanel::CreateFileError& error);
     std::optional<wxString> HandleFileTreeBrowserSelectFolderName(const std::optional<wxString>& previousName);
-    void HandleFileTreeBrowserCreateFolderError(const FileBrowserTreePanel::CreateFolderError& error);
-    bool HandleFileTreeBrowserConfirmMoveToTrash(const std::vector<FileBrowserTreePanel::DeletePrompt>& paths);
-    bool HandleFileTreeBrowserConfirmPermanentlyDelete(const std::vector<FileBrowserTreePanel::DeletePrompt>& paths);
-    bool ConfirmBrowserDelete(const std::vector<FileBrowserTreePanel::DeletePrompt>& paths, wxString message,
+    void HandleFileTreeBrowserCreateFolderError(const FileManagerTreePanel::CreateFolderError& error);
+    bool HandleFileTreeBrowserConfirmMoveToTrash(const std::vector<FileManagerTreePanel::DeletePrompt>& paths);
+    bool HandleFileTreeBrowserConfirmPermanentlyDelete(const std::vector<FileManagerTreePanel::DeletePrompt>& paths);
+    bool ConfirmBrowserDelete(const std::vector<FileManagerTreePanel::DeletePrompt>& paths, wxString message,
                               const wxString& action);
-    void HandleFileTreeBrowserPathDeleted(const FileBrowserTreePanel::DeletePrompt& deleted);
-    void HandleFileTreeBrowserDeleteError(const std::vector<FileBrowserTreePanel::DeleteError>& errors,
-                                          FileBrowserTreePanel::DeleteMode mode);
-    void HandleFileTreeBrowserMoveError(const std::vector<FileBrowserTreePanel::MoveError>& errors);
-    void HandleFileTreeBrowserCopyError(const std::vector<FileBrowserTreePanel::CopyError>& errors);
-    void HandleFileTreeBrowserRenameError(const FileBrowserTreePanel::RenameError& error);
-    bool HandleFileTreeBrowserConfirmOverwrite(const FileBrowserTreePanel::OverwritePrompt& prompt);
+    void HandleFileTreeBrowserPathDeleted(const FileManagerTreePanel::DeletePrompt& deleted);
+    void HandleFileTreeBrowserDeleteError(const std::vector<FileManagerTreePanel::DeleteError>& errors,
+                                          FileManagerTreePanel::DeleteMode mode);
+    void HandleFileTreeBrowserMoveError(const std::vector<FileManagerTreePanel::MoveError>& errors);
+    void HandleFileTreeBrowserCopyError(const std::vector<FileManagerTreePanel::CopyError>& errors);
+    void HandleFileTreeBrowserRenameError(const FileManagerTreePanel::RenameError& error);
+    bool HandleFileTreeBrowserConfirmOverwrite(const FileManagerTreePanel::OverwritePrompt& prompt);
     void HandleFileTreeBrowserDestinationUpdated(const wxFileName& destination);
-    bool HandleFileTreeBrowserBeforeMove(const std::vector<FileBrowserTreePanel::MovePrompt>& paths);
-    void HandleFileTreeBrowserPathMoved(const FileBrowserTreePanel::MovePrompt& moved, const wxFileName& destination);
-    [[nodiscard]] bool IsCurrentDocumentAffectedByMove(const FileBrowserTreePanel::MovePrompt& moved) const;
-    [[nodiscard]] bool IsCurrentDocumentAffectedByDelete(const FileBrowserTreePanel::DeletePrompt& deleted) const;
+    bool HandleFileTreeBrowserBeforeMove(const std::vector<FileManagerTreePanel::MovePrompt>& paths);
+    void HandleFileTreeBrowserPathMoved(const FileManagerTreePanel::MovePrompt& moved, const wxFileName& destination);
+    [[nodiscard]] bool IsCurrentDocumentAffectedByMove(const FileManagerTreePanel::MovePrompt& moved) const;
+    [[nodiscard]] bool IsCurrentDocumentAffectedByDelete(const FileManagerTreePanel::DeletePrompt& deleted) const;
     void HandleOpenBookmarkedDirectory(const wxFileName& directory);
     void HandleOpenBookmarkedDocument(const wxFileName& document);
     void HandleFileTreeBrowserDirectoryChanged(const wxFileName& filePath);
@@ -181,7 +186,8 @@ class MainFrame : public MainFrameWx {
     void HandleMarkdownError(const wxString& error);
 
    public:
-    explicit MainFrame(wxWindow* parent, const wxFileName& initialDirectory = {});
+    explicit MainFrame(wxWindow* parent, AsyncFileManager::Manager& fileManager,
+                       const wxFileName& initialDirectory = {});
     ~MainFrame();
 
     void HandleOpenFile(const wxFileName& filePath);

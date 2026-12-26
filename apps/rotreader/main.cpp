@@ -2,6 +2,7 @@
 #include <wx/image.h>
 #include <wx/wx.h>
 
+#include "AsyncFileManager.h"
 #include "MainFrame.h"
 
 class MyApp : public wxApp {
@@ -12,6 +13,7 @@ class MyApp : public wxApp {
 #endif
 
    private:
+    AsyncFileManager::Manager m_fileManager;
     MainFrame* m_frame = nullptr;
 };
 
@@ -27,7 +29,7 @@ bool MyApp::OnInit() {
 
     wxImage::AddHandler(new wxPNGHandler());
 
-    m_frame = new MainFrame(nullptr);
+    m_frame = new MainFrame(nullptr, m_fileManager);
     m_frame->Show(true);
 
     if (argc > 1) {
