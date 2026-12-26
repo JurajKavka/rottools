@@ -1,4 +1,5 @@
 add_subdirectory(AppConfigFunctions)
+add_subdirectory(AsyncFileManager)
 add_subdirectory(BookmarkStore)
 add_subdirectory(CsvParser)
 add_subdirectory(FileManagerBackend)

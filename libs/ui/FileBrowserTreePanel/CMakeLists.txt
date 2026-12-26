@@ -1,12 +1,12 @@
 # rottools::ui_filetree — file-browser tree; consumes rottools::dirscan.
-add_library(rottools_ui_filetree STATIC FileManagerClipboard.cpp FileBrowserTreePanel.cpp FileBrowserTreePanelWx.cpp)
+add_library(rottools_ui_filetree STATIC FileBrowserTreePanel.cpp FileBrowserTreePanelWx.cpp)
 add_library(rottools::ui_filetree ALIAS rottools_ui_filetree)
 
 target_include_directories(rottools_ui_filetree PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(rottools_ui_filetree PUBLIC cxx_std_20)
-# Both PUBLIC: FileBrowserTreePanel.h includes "DirectoryScanner.h" and "HelperFunctions.h".
+# PUBLIC: FileBrowserTreePanel.h includes DirectoryScanner.h, FileManagerClipboard.h, and HelperFunctions.h.
 target_link_libraries(rottools_ui_filetree
-    PUBLIC rottools::dirscan rottools::helpers rottools::ui_keyboardbindings ${wxWidgets_LIBRARIES}
+    PUBLIC rottools::dirscan rottools::helpers rottools::ui_filemanagerclipboard rottools::ui_keyboardbindings ${wxWidgets_LIBRARIES}
     PRIVATE rottools::filemanager rottools::ui_icons
 )
 
