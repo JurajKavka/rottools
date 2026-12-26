@@ -54,9 +54,63 @@ rottools::PrintLayoutSettings ToConfigLayout(const PrintLayoutValues& layout) {
         .fontSizePt = layout.fontSizePt,
     };
 }
+
+bool IsTransferOperation(AsyncFileManager::OperationKind operation) {
+    switch (operation) {
+        case AsyncFileManager::OperationKind::Copy:
+        case AsyncFileManager::OperationKind::Move:
+        case AsyncFileManager::OperationKind::Trash:
+        case AsyncFileManager::OperationKind::DeletePermanent:
+            return true;
+        case AsyncFileManager::OperationKind::CreateDirectory:
+        case AsyncFileManager::OperationKind::CreateFile:
+        case AsyncFileManager::OperationKind::Rename:
+        case AsyncFileManager::OperationKind::ListDirectory:
+        case AsyncFileManager::OperationKind::ScanTreeSize:
+        case AsyncFileManager::OperationKind::ListVolumes:
+        case AsyncFileManager::OperationKind::QueryVolume:
+            return false;
+    }
+    return false;
+}
+
+wxString TransferActionLabel(AsyncFileManager::OperationKind operation) {
+    switch (operation) {
+        case AsyncFileManager::OperationKind::Copy:
+            return _("Copying");
+        case AsyncFileManager::OperationKind::Move:
+            return _("Moving");
+        case AsyncFileManager::OperationKind::Trash:
+            return wxString::Format(_("Moving to %s"), FileManagerTreePanel::GetTrashName().c_str());
+        case AsyncFileManager::OperationKind::DeletePermanent:
+            return _("Deleting");
+        case AsyncFileManager::OperationKind::CreateDirectory:
+        case AsyncFileManager::OperationKind::CreateFile:
+        case AsyncFileManager::OperationKind::Rename:
+        case AsyncFileManager::OperationKind::ListDirectory:
+        case AsyncFileManager::OperationKind::ScanTreeSize:
+        case AsyncFileManager::OperationKind::ListVolumes:
+        case AsyncFileManager::OperationKind::QueryVolume:
+            return {};
+    }
+    return {};
+}
+
+wxString FormatTransferProgress(const AsyncFileManager::TransferProgress& progress) {
+    const wxString action = TransferActionLabel(progress.operation);
+    if (progress.phase == AsyncFileManager::TransferPhase::ScanningPreflight) {
+        return wxString::Format(_("%s: preparing..."), action.c_str());
+    }
+    if (progress.totalItems > 0) {
+        return wxString::Format(_("%s: %zu/%zu item(s)..."), action.c_str(), progress.itemsCompleted,
+                                progress.totalItems);
+    }
+    return wxString::Format(_("%s..."), action.c_str());
+}
 }  // namespace
 
-MainFrame::MainFrame(wxWindow* parent, const wxFileName& initialDirectory) : MainFrameWx(parent) {
+MainFrame::MainFrame(wxWindow* parent, AsyncFileManager::Manager& fileManager, const wxFileName& initialDirectory)
+    : MainFrameWx(parent), m_fileManager(fileManager) {
     // Keep an ASCII fallback in the native window-title property. Some Linux
     // taskbars fall back to "Untitled Window" when the generated stylized
     // Unicode title cannot be represented in the legacy X11 property.
@@ -80,6 +134,7 @@ MainFrame::MainFrame(wxWindow* parent, const wxFileName& initialDirectory) : Mai
     Bind(wxEVT_MENU, &MainFrame::HandleNewFileMenuItemClick, this, wxID_NEW_FILE);
     Bind(wxEVT_CLOSE_WINDOW, &MainFrame::HandleCloseWindow, this);
     Bind(wxEVT_MENU, &MainFrame::HandleOpenFileMenuItemClick, this, wxID_OPEN);
+    Bind(wxEVT_UPDATE_UI, &MainFrame::HandleUpdateOpenMenuItem, this, wxID_OPEN);
     Bind(wxEVT_MENU, &MainFrame::HandleSaveMenuItemClick, this, wxID_SAVE);
     Bind(wxEVT_MENU, &MainFrame::HandleSaveAsMenuItemClick, this, wxID_SAVEAS);
     Bind(wxEVT_MENU, &MainFrame::HandlePrintMenuItemClick, this, wxID_PRINT);
@@ -105,12 +160,23 @@ MainFrame::MainFrame(wxWindow* parent, const wxFileName& initialDirectory) : Mai
     Bind(wxEVT_UPDATE_UI, &MainFrame::HandleUpdateReplaceMenuItem, this, wxID_REPLACE);
     Bind(wxEVT_MENU, &MainFrame::HandleSoloMarkdownPreviewPanelMenuItemClick, this, wxID_SOLO_WEB_VIEW_PANEL_MENU_ITEM);
     Bind(wxEVT_MENU, &MainFrame::HandleToggleFileTreeBrowserMenuItemClick, this, wxID_TOGGLE_FILE_BROWSER_MENU_ITEM);
+    Bind(wxEVT_MENU, &MainFrame::HandleViewFileBrowserDetails, this, wxID_VIEW_FILE_BROWSER_DETAILS_MENU_ITEM);
+    Bind(wxEVT_UPDATE_UI, &MainFrame::HandleUpdateViewFileBrowserDetails, this,
+         wxID_VIEW_FILE_BROWSER_DETAILS_MENU_ITEM);
     Bind(wxEVT_MENU, &MainFrame::HandleToggleHtmlSourcePanelMenuItemClick, this,
          wxID_TOGGLE_HTML_SOURCE_PANEL_MENU_ITEM);
     Bind(wxEVT_MENU, &MainFrame::HandleToggleMarkdownEditorPanelMenuItemClick, this,
          wxID_TOGGLE_MARKDOWN_EDITOR_PANEL_MENU_ITEM);
-    Bind(wxEVT_MENU, &MainFrame::HandleWordWrapMenuItemClick, this, wxID_WORDWRAP);
+    Bind(wxEVT_MENU, &MainFrame::HandleEditorWordWrapMenuItemClick, this, wxID_EDITORWORDWRAP_MENU_ITEM);
     Bind(wxEVT_MENU, &MainFrame::HandleFontMenuItemClick, this, wxID_FONT);
+    Bind(wxEVT_MENU, &MainFrame::HandleShowFileBrowserDetails, this, wxID_SHOW_FILE_BROWSER_DETAILS_MENU_ITEM);
+    Bind(wxEVT_UPDATE_UI, &MainFrame::HandleUpdateShowFileBrowserDetails, this,
+         wxID_SHOW_FILE_BROWSER_DETAILS_MENU_ITEM);
+    Bind(wxEVT_MENU, &MainFrame::HandleChooseDefaultFileBrowserDirectory, this,
+         wxID_CHOOSE_DEFAULT_FILE_BROWSER_DIRECTORY_MENU_ITEM);
+    Bind(wxEVT_MENU, &MainFrame::HandleResetDefaultFileBrowserDirectory, this,
+         wxID_RESET_DEFAULT_FILE_BROWSER_DIRECTORY_MENU_ITEM);
+    Bind(wxEVT_MENU, &MainFrame::HandleDefaultPrintLayoutMenuItemClick, this, wxID_PRINT_LAYOUT_MENU_ITEM);
     Bind(wxEVT_MENU, &MainFrame::HandleCopyEnglishReviewPromptMenuItemClick, this,
          wxID_COPY_ENGLISH_REVIEW_PROMPT_MENU_ITEM);
     Bind(wxEVT_UPDATE_UI, &MainFrame::HandleUpdateCopyEnglishReviewPromptMenuItem, this,
@@ -146,32 +212,13 @@ MainFrame::MainFrame(wxWindow* parent, const wxFileName& initialDirectory) : Mai
     // 1. Instantiate the panels: file browser on the left, and on the right a
     // nested splitter holding the rendered preview and the source/editor area
     m_mainSplitter = new wxSplitterWindow(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxSP_3D | wxSP_LIVE_UPDATE);
-    m_fileBrowserPanel = new FileBrowserTreePanel(
-        m_mainSplitter,
-        {.onFileOpened = std::bind_front(&MainFrame::HandleOpenFile, this),
-         .onDirectoryChanged = std::bind_front(&MainFrame::HandleFileTreeBrowserDirectoryChanged, this),
-         .onHomeRequested = std::bind_front(&MainFrame::HandleFileTreeBrowserHomeRequested, this),
-         .onCloseRequested = std::bind_front(&MainFrame::HandleFileTreeBrowserCloseRequested, this),
-         .selectNewFileName = std::bind_front(&MainFrame::HandleFileTreeBrowserSelectFileName, this),
-         .onCreateFileError = std::bind_front(&MainFrame::HandleFileTreeBrowserCreateFileError, this),
-         .selectNewFolderName = std::bind_front(&MainFrame::HandleFileTreeBrowserSelectFolderName, this),
-         .onCreateFolderError = std::bind_front(&MainFrame::HandleFileTreeBrowserCreateFolderError, this),
-         .onConfirmMoveToTrash = std::bind_front(&MainFrame::HandleFileTreeBrowserConfirmMoveToTrash, this),
-         .onConfirmPermanentlyDelete = std::bind_front(&MainFrame::HandleFileTreeBrowserConfirmPermanentlyDelete, this),
-         .onPathDeleted = std::bind_front(&MainFrame::HandleFileTreeBrowserPathDeleted, this),
-         .onDeleteError = std::bind_front(&MainFrame::HandleFileTreeBrowserDeleteError, this),
-         .onMoveError = std::bind_front(&MainFrame::HandleFileTreeBrowserMoveError, this),
-         .onBeforeMove = std::bind_front(&MainFrame::HandleFileTreeBrowserBeforeMove, this),
-         .onPathMoved = std::bind_front(&MainFrame::HandleFileTreeBrowserPathMoved, this),
-         .onCopyError = std::bind_front(&MainFrame::HandleFileTreeBrowserCopyError, this),
-         .onConfirmOverwrite = std::bind_front(&MainFrame::HandleFileTreeBrowserConfirmOverwrite, this),
-         .onPathCopied = std::bind_front(&MainFrame::HandleFileTreeBrowserDestinationUpdated, this),
-         .onRenameError = std::bind_front(&MainFrame::HandleFileTreeBrowserRenameError, this)},
-        {{_("All files"), {FileBrowserTreePanel::kFilterAllFiles}}, {_("Markdown"), {"md", "markdown"}}});
+    m_savedShowFileBrowserDetails = rottools::LoadShowFileBrowserDetails();
+    m_fileBrowserPanel = CreateFileBrowserPanel(m_savedShowFileBrowserDetails);
+    m_viewMenu->Check(wxID_VIEW_FILE_BROWSER_DETAILS_MENU_ITEM, m_savedShowFileBrowserDetails);
+    m_settingsMenu->Check(wxID_SHOW_FILE_BROWSER_DETAILS_MENU_ITEM, m_savedShowFileBrowserDetails);
+#ifdef __WXOSX__
     PopulateFileBrowserKeyboardLayoutMenu();
-    PopulateDefaultFileBrowserDirectoryMenu();
-    PopulatePrintLayoutMenu();
-    Bind(wxEVT_UPDATE_UI, &FileBrowserTreePanel::HandleUpdateOpenMenuItem, m_fileBrowserPanel, wxID_OPEN);
+#endif
 
     m_rightSplitter =
         new wxSplitterWindow(m_mainSplitter, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxSP_3D | wxSP_LIVE_UPDATE);
@@ -192,7 +239,7 @@ MainFrame::MainFrame(wxWindow* parent, const wxFileName& initialDirectory) : Mai
          .selectSaveFile = std::bind_front(&MainFrame::HandleSelectSaveFile, this),
          .onCloseRequested = std::bind_front(&MainFrame::HandleMarkdownEditorPanelClose, this)});
     m_markdownEditorPanel->SetEditorFont(rottools::LoadEditorFont(m_markdownEditorPanel->GetEditorFont()));
-    m_viewMenu->Check(wxID_WORDWRAP, m_markdownEditorPanel->IsWordWrapEnabled());
+    m_viewMenu->Check(wxID_EDITORWORDWRAP_MENU_ITEM, m_markdownEditorPanel->IsWordWrapEnabled());
     m_rightSplitter->SetMinimumPaneSize(100);
     m_sourceSplitter->SetMinimumPaneSize(100);
 
@@ -203,14 +250,21 @@ MainFrame::MainFrame(wxWindow* parent, const wxFileName& initialDirectory) : Mai
     m_htmlSourcePanel->Hide();
     m_markdownEditorPanel->Hide();
 
-    m_mainSplitter->SplitVertically(m_fileBrowserPanel, m_rightSplitter, m_fileBrowserWidth);
+    wxSizer* mainSizer = this->GetSizer();
+    mainSizer->Add(m_mainSplitter, 1, wxEXPAND | wxALL, 0);
+    Layout();
+
     m_mainSplitter->SetMinimumPaneSize(100);
+    const int splitterWidth = m_mainSplitter->GetClientSize().GetWidth();
+    const int availableWidth = splitterWidth > 0 ? splitterWidth : GetSize().GetWidth();
+    if (availableWidth > 0) {
+        m_fileBrowserWidth = std::max(100, availableWidth / 3);
+    }
+    m_mainSplitter->SplitVertically(m_fileBrowserPanel, m_rightSplitter, m_fileBrowserWidth);
+    m_mainSplitter->UpdateSize();
     m_viewMenu->Check(wxID_TOGGLE_FILE_BROWSER_MENU_ITEM, true);
     m_viewMenu->Check(wxID_TOGGLE_HTML_SOURCE_PANEL_MENU_ITEM, false);
     m_viewMenu->Check(wxID_TOGGLE_MARKDOWN_EDITOR_PANEL_MENU_ITEM, false);
-
-    wxSizer* mainSizer = this->GetSizer();
-    mainSizer->Add(m_mainSplitter, 1, wxEXPAND | wxALL, 0);
 
     wxFileName directoryToList = initialDirectory;
     if (!directoryToList.IsOk() || !directoryToList.DirExists()) {
@@ -239,7 +293,7 @@ MainFrame::~MainFrame() {
 // Each window is a fully independent MainFrame (own parser, watcher, panels);
 // wx keeps the app running until the last top-level window closes
 void MainFrame::HandleNewWindowMenuItemClick(wxCommandEvent& event) {
-    (new MainFrame(nullptr, m_fileBrowserPanel->GetCurrentDirectory()))->Show(true);
+    (new MainFrame(nullptr, m_fileManager, m_fileBrowserPanel->GetCurrentDirectory()))->Show(true);
 }
 
 void MainFrame::HandleNewFileMenuItemClick(wxCommandEvent& event) {
@@ -270,6 +324,14 @@ void MainFrame::HandleOpenFileMenuItemClick(wxCommandEvent& event) {
     if (selectedFile) {
         HandleOpenFile(*selectedFile);
     }
+}
+
+void MainFrame::HandleUpdateOpenMenuItem(wxUpdateUIEvent& event) {
+    if (m_fileBrowserPanel != nullptr) {
+        m_fileBrowserPanel->HandleUpdateOpenMenuItem(event);
+        return;
+    }
+    event.Skip();
 }
 
 void MainFrame::HandleEditToolClick(wxCommandEvent& event) {
@@ -603,20 +665,124 @@ void MainFrame::HandleMarkdownEditorPanelClose() {
     ApplySourcePanelVisibility(focusedWindow);
 }
 
-void MainFrame::HandleWordWrapMenuItemClick(wxCommandEvent& event) {
+void MainFrame::HandleEditorWordWrapMenuItemClick(wxCommandEvent& event) {
     m_markdownEditorPanel->SetWordWrap(event.IsChecked());
 }
 
-void MainFrame::PopulateFileBrowserKeyboardLayoutMenu() {
+bool MainFrame::HasActiveBrowserMutations() {
+    for (auto* window : wxTopLevelWindows) {
+        if (const auto* frame = dynamic_cast<const MainFrame*>(window);
+            frame != nullptr && !frame->IsBeingDeleted() && frame->m_fileBrowserPanel != nullptr &&
+            frame->m_fileBrowserPanel->HasActiveMutationJobs()) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void MainFrame::SetShowFileBrowserDetails(bool showDetails) {
+    m_viewMenu->Check(wxID_VIEW_FILE_BROWSER_DETAILS_MENU_ITEM, showDetails);
+    if (m_fileBrowserPanel == nullptr || m_fileBrowserPanel->GetShowMetadataColumns() == showDetails) {
+        return;
+    }
+
+    const wxFileName currentDir = m_fileBrowserPanel->GetCurrentDirectory();
+    const bool showHiddenFiles = m_fileBrowserPanel->GetShowHiddenFiles();
+    const int fileTypeSelection = m_fileBrowserPanel->GetFileTypeSelection();
+    const bool hadFocus = ContainsFocus(m_fileBrowserPanel);
+    const bool wasSplit = m_mainSplitter->IsSplit();
+    const int sashPosition = wasSplit ? m_mainSplitter->GetSashPosition() : m_fileBrowserWidth;
+
+    FileManagerTreePanel* oldPanel = m_fileBrowserPanel;
+    FileManagerTreePanel* newPanel = CreateFileBrowserPanel(showDetails, showHiddenFiles, fileTypeSelection);
+    m_fileBrowserPanel = newPanel;
+
 #ifdef __WXOSX__
+    if (m_macFileBrowserKeys != nullptr) {
+        SetFileBrowserKeyboardLayout(m_macFileBrowserKeys->IsChecked());
+    }
+#endif
+
+    if (wasSplit) {
+        m_mainSplitter->ReplaceWindow(oldPanel, newPanel);
+        if (sashPosition > 0) {
+            m_mainSplitter->SetSashPosition(sashPosition);
+        }
+    } else {
+        newPanel->Hide();
+    }
+
+    oldPanel->Hide();
+    oldPanel->Destroy();
+    Layout();
+
+    if (currentDir.IsOk() && currentDir.DirExists()) {
+        m_fileBrowserPanel->ListDir(currentDir);
+    } else {
+        m_fileBrowserPanel->ListDir(rottools::ResolveDefaultFileBrowserDirectory());
+    }
+
+    if (hadFocus && wasSplit) {
+        m_fileBrowserPanel->FocusTree();
+    }
+}
+
+void MainFrame::HandleViewFileBrowserDetails(wxCommandEvent& event) {
+    if (m_fileBrowserPanel == nullptr || m_fileBrowserPanel->HasActiveMutationJobs()) {
+        if (m_fileBrowserPanel != nullptr) {
+            m_viewMenu->Check(wxID_VIEW_FILE_BROWSER_DETAILS_MENU_ITEM, m_fileBrowserPanel->GetShowMetadataColumns());
+        }
+        return;
+    }
+    SetShowFileBrowserDetails(event.IsChecked());
+}
+
+void MainFrame::HandleUpdateViewFileBrowserDetails(wxUpdateUIEvent& event) {
+    const bool canToggle = m_fileBrowserPanel != nullptr && !m_fileBrowserPanel->HasActiveMutationJobs();
+    event.Enable(canToggle);
+    if (m_fileBrowserPanel != nullptr) {
+        event.Check(m_fileBrowserPanel->GetShowMetadataColumns());
+    }
+}
+
+void MainFrame::HandleShowFileBrowserDetails(wxCommandEvent& event) {
+    if (HasActiveBrowserMutations()) {
+        m_settingsMenu->Check(wxID_SHOW_FILE_BROWSER_DETAILS_MENU_ITEM, m_savedShowFileBrowserDetails);
+        return;
+    }
+
+    const bool showDetails = event.IsChecked();
+    rottools::SaveShowFileBrowserDetails(showDetails);
+    for (auto* window : wxTopLevelWindows) {
+        if (auto* frame = dynamic_cast<MainFrame*>(window); frame != nullptr && !frame->IsBeingDeleted()) {
+            frame->m_savedShowFileBrowserDetails = showDetails;
+            frame->m_settingsMenu->Check(wxID_SHOW_FILE_BROWSER_DETAILS_MENU_ITEM, showDetails);
+            frame->SetShowFileBrowserDetails(showDetails);
+        }
+    }
+}
+
+void MainFrame::HandleUpdateShowFileBrowserDetails(wxUpdateUIEvent& event) {
+    event.Enable(!HasActiveBrowserMutations());
+    event.Check(m_savedShowFileBrowserDetails);
+}
+
+#ifdef __WXOSX__
+void MainFrame::PopulateFileBrowserKeyboardLayoutMenu() {
     auto* layoutMenu = new wxMenu;
     m_macFileBrowserKeys = layoutMenu->AppendRadioItem(wxID_ANY, _("macOS"));
     m_windowsStyleFileBrowserKeys = layoutMenu->AppendRadioItem(wxID_ANY, _("Windows-style"));
-    m_settingsMenu->AppendSubMenu(layoutMenu, _("File Browser Keyboard Layout"));
+
+    std::size_t insertPos = 0;
+    if (m_settingsMenu->FindChildItem(wxID_SHOW_FILE_BROWSER_DETAILS_MENU_ITEM, &insertPos) != nullptr) {
+        m_settingsMenu->Insert(insertPos + 1, wxID_ANY, _("File Browser Keyboard Layout"), layoutMenu);
+    } else {
+        m_settingsMenu->AppendSubMenu(layoutMenu, _("File Browser Keyboard Layout"));
+    }
+
     Bind(wxEVT_MENU, &MainFrame::HandleFileBrowserKeyboardLayout, this, m_macFileBrowserKeys->GetId());
     Bind(wxEVT_MENU, &MainFrame::HandleFileBrowserKeyboardLayout, this, m_windowsStyleFileBrowserKeys->GetId());
     SetFileBrowserKeyboardLayout(rottools::LoadMacOsStyleFileBrowserKeys());
-#endif
 }
 
 void MainFrame::SetFileBrowserKeyboardLayout(bool macOsStyle) {
@@ -636,15 +802,7 @@ void MainFrame::HandleFileBrowserKeyboardLayout(wxCommandEvent& event) {
         }
     }
 }
-
-void MainFrame::PopulateDefaultFileBrowserDirectoryMenu() {
-    auto* dirMenu = new wxMenu;
-    auto* chooseItem = dirMenu->Append(wxID_ANY, _("Choose Directory..."));
-    auto* resetItem = dirMenu->Append(wxID_ANY, _("Reset to Home Directory"));
-    m_settingsMenu->AppendSubMenu(dirMenu, _("Default File Browser Directory"));
-    Bind(wxEVT_MENU, &MainFrame::HandleChooseDefaultFileBrowserDirectory, this, chooseItem->GetId());
-    Bind(wxEVT_MENU, &MainFrame::HandleResetDefaultFileBrowserDirectory, this, resetItem->GetId());
-}
+#endif
 
 void MainFrame::HandleChooseDefaultFileBrowserDirectory(wxCommandEvent& event) {
     wxDirDialog dialog(this, _("Choose Default File Browser Directory"),
@@ -657,11 +815,6 @@ void MainFrame::HandleChooseDefaultFileBrowserDirectory(wxCommandEvent& event) {
 
 void MainFrame::HandleResetDefaultFileBrowserDirectory(wxCommandEvent& event) {
     rottools::SaveDefaultFileBrowserDirectory(wxFileName{});
-}
-
-void MainFrame::PopulatePrintLayoutMenu() {
-    auto* printLayoutItem = m_settingsMenu->Append(wxID_ANY, _("Print Layout..."));
-    Bind(wxEVT_MENU, &MainFrame::HandleDefaultPrintLayoutMenuItemClick, this, printLayoutItem->GetId());
 }
 
 void MainFrame::HandleDefaultPrintLayoutMenuItemClick(wxCommandEvent& event) {
@@ -724,6 +877,7 @@ void MainFrame::HandleCopyEnglishReviewPromptMenuItemClick(wxCommandEvent&) {
     }
 
     statusBar->SetStatusText(_("English review prompt copied. Paste it into Codex or Claude Code."));
+    m_activeTransferJobId.reset();
     m_replaceEditorStatusOnPreviewReady = false;
 }
 
@@ -897,6 +1051,48 @@ void MainFrame::HandleCsvError(const wxString& title, const wxString& text, cons
     textDialog.ShowModal();
 }
 
+FileManagerTreePanel* MainFrame::CreateFileBrowserPanel(bool showMetadataColumns, bool showHiddenFiles,
+                                                        int fileTypeSelection) {
+    return new FileManagerTreePanel(
+        m_mainSplitter, m_fileManager,
+        {.onFileOpened = std::bind_front(&MainFrame::HandleOpenFile, this),
+         .onDirectoryChanged = std::bind_front(&MainFrame::HandleFileTreeBrowserDirectoryChanged, this),
+         .onDirectoryListError = std::bind_front(&MainFrame::HandleFileTreeBrowserDirectoryListError, this),
+         .onHomeRequested = std::bind_front(&MainFrame::HandleFileTreeBrowserHomeRequested, this),
+         .onCloseRequested = std::bind_front(&MainFrame::HandleFileTreeBrowserCloseRequested, this),
+         .selectNewFileName = std::bind_front(&MainFrame::HandleFileTreeBrowserSelectFileName, this),
+         .onCreateFileError = std::bind_front(&MainFrame::HandleFileTreeBrowserCreateFileError, this),
+         .selectNewFolderName = std::bind_front(&MainFrame::HandleFileTreeBrowserSelectFolderName, this),
+         .onCreateFolderError = std::bind_front(&MainFrame::HandleFileTreeBrowserCreateFolderError, this),
+         .onConfirmMoveToTrash = std::bind_front(&MainFrame::HandleFileTreeBrowserConfirmMoveToTrash, this),
+         .onConfirmPermanentlyDelete = std::bind_front(&MainFrame::HandleFileTreeBrowserConfirmPermanentlyDelete, this),
+         .onPathDeleted = std::bind_front(&MainFrame::HandleFileTreeBrowserPathDeleted, this),
+         .onDeleteError = std::bind_front(&MainFrame::HandleFileTreeBrowserDeleteError, this),
+         .onMoveError = std::bind_front(&MainFrame::HandleFileTreeBrowserMoveError, this),
+         .onBeforeMove = std::bind_front(&MainFrame::HandleFileTreeBrowserBeforeMove, this),
+         .onPathMoved = std::bind_front(&MainFrame::HandleFileTreeBrowserPathMoved, this),
+         .onCopyError = std::bind_front(&MainFrame::HandleFileTreeBrowserCopyError, this),
+         .onConfirmOverwrite = std::bind_front(&MainFrame::HandleFileTreeBrowserConfirmOverwrite, this),
+         .onPathCopied = std::bind_front(&MainFrame::HandleFileTreeBrowserDestinationUpdated, this),
+         .onRenameError = std::bind_front(&MainFrame::HandleFileTreeBrowserRenameError, this),
+         .onJobStarted = std::bind_front(&MainFrame::HandleFileTreeBrowserJobStarted, this),
+         .onJobProgress = std::bind_front(&MainFrame::HandleFileTreeBrowserJobProgress, this),
+         .onJobCompleted = std::bind_front(&MainFrame::HandleFileTreeBrowserJobCompleted, this)},
+        {{_("All files"), {FileManagerTreePanel::kFilterAllFiles}}, {_("Markdown"), {"md", "markdown"}}},
+        {.viewMode = FileManagerTreePanel::ViewMode::FlatList,
+         .showMetadataColumns = showMetadataColumns,
+         .allowViewModeSwitch = false,
+         .showHiddenFiles = showHiddenFiles,
+         .fileTypeSelection = fileTypeSelection});
+}
+
+void MainFrame::HandleFileTreeBrowserDirectoryListError(const FileManagerTreePanel::DirectoryListError& error) {
+    const wxString detail = wxString::FromUTF8(error.error.message().c_str());
+    const wxString message = wxString::Format(_("Could not open directory \"%s\": %s"),
+                                              error.directory.GetFullPath().c_str(), detail.c_str());
+    wxMessageBox(message, _("Open Directory"), wxOK | wxICON_ERROR, this);
+}
+
 void MainFrame::HandleFileTreeBrowserHomeRequested() {
     m_fileBrowserPanel->ListDir(rottools::ResolveDefaultFileBrowserDirectory());
 }
@@ -913,7 +1109,7 @@ std::optional<wxString> MainFrame::HandleFileTreeBrowserSelectFileName(const std
     return dialog.GetValue();
 }
 
-void MainFrame::HandleFileTreeBrowserCreateFileError(const FileBrowserTreePanel::CreateFileError& error) {
+void MainFrame::HandleFileTreeBrowserCreateFileError(const FileManagerTreePanel::CreateFileError& error) {
     const wxString detail = wxString::FromUTF8(error.error.message().c_str());
     const wxString message =
         wxString::Format(_("Could not create file \"%s\": %s"), error.name.c_str(), detail.c_str());
@@ -929,15 +1125,15 @@ std::optional<wxString> MainFrame::HandleFileTreeBrowserSelectFolderName(const s
     return dialog.GetValue();
 }
 
-void MainFrame::HandleFileTreeBrowserCreateFolderError(const FileBrowserTreePanel::CreateFolderError& error) {
+void MainFrame::HandleFileTreeBrowserCreateFolderError(const FileManagerTreePanel::CreateFolderError& error) {
     const wxString detail = wxString::FromUTF8(error.error.message().c_str());
     const wxString message =
         wxString::Format(_("Could not create folder \"%s\": %s"), error.name.c_str(), detail.c_str());
     wxMessageBox(message, _("New Folder"), wxOK | wxICON_ERROR, this);
 }
 
-bool MainFrame::HandleFileTreeBrowserConfirmMoveToTrash(const std::vector<FileBrowserTreePanel::DeletePrompt>& paths) {
-    const wxString trashName = FileBrowserTreePanel::GetTrashName();
+bool MainFrame::HandleFileTreeBrowserConfirmMoveToTrash(const std::vector<FileManagerTreePanel::DeletePrompt>& paths) {
+    const wxString trashName = FileManagerTreePanel::GetTrashName();
     wxString message;
     if (paths.size() == 1) {
         const auto& path = paths.front();
@@ -951,7 +1147,7 @@ bool MainFrame::HandleFileTreeBrowserConfirmMoveToTrash(const std::vector<FileBr
 }
 
 bool MainFrame::HandleFileTreeBrowserConfirmPermanentlyDelete(
-    const std::vector<FileBrowserTreePanel::DeletePrompt>& paths) {
+    const std::vector<FileManagerTreePanel::DeletePrompt>& paths) {
     wxString message;
     if (paths.size() == 1) {
         const auto& path = paths.front();
@@ -969,11 +1165,8 @@ bool MainFrame::HandleFileTreeBrowserConfirmPermanentlyDelete(
     return ConfirmBrowserDelete(paths, std::move(message), action);
 }
 
-bool MainFrame::ConfirmBrowserDelete(const std::vector<FileBrowserTreePanel::DeletePrompt>& paths, wxString message,
+bool MainFrame::ConfirmBrowserDelete(const std::vector<FileManagerTreePanel::DeletePrompt>& paths, wxString message,
                                      const wxString& action) {
-    message +=
-        _("\n\nThis operation runs synchronously and may take some time. The application will be "
-          "unresponsive until it finishes.");
     const bool affectsCurrentDocument =
         std::ranges::any_of(paths, [this](const auto& path) { return IsCurrentDocumentAffectedByDelete(path); });
     if (affectsCurrentDocument && m_markdownEditorPanel->HasUnsavedChanges()) {
@@ -984,21 +1177,21 @@ bool MainFrame::ConfirmBrowserDelete(const std::vector<FileBrowserTreePanel::Del
     return dialog.ShowModal() == wxID_OK;
 }
 
-bool MainFrame::IsCurrentDocumentAffectedByDelete(const FileBrowserTreePanel::DeletePrompt& deleted) const {
+bool MainFrame::IsCurrentDocumentAffectedByDelete(const FileManagerTreePanel::DeletePrompt& deleted) const {
     return IsSameFilePath(m_currentDocument, deleted.path) ||
            (deleted.isDirectory && IsFileWithinDirectory(m_currentDocument, deleted.path));
 }
 
-void MainFrame::HandleFileTreeBrowserPathDeleted(const FileBrowserTreePanel::DeletePrompt& deleted) {
+void MainFrame::HandleFileTreeBrowserPathDeleted(const FileManagerTreePanel::DeletePrompt& deleted) {
     if (IsCurrentDocumentAffectedByDelete(deleted)) {
         m_markdownEditorPanel->DiscardDocument();
     }
 }
 
-void MainFrame::HandleFileTreeBrowserDeleteError(const std::vector<FileBrowserTreePanel::DeleteError>& errors,
-                                                 FileBrowserTreePanel::DeleteMode mode) {
-    const bool trash = mode == FileBrowserTreePanel::DeleteMode::Trash;
-    const wxString trashName = FileBrowserTreePanel::GetTrashName();
+void MainFrame::HandleFileTreeBrowserDeleteError(const std::vector<FileManagerTreePanel::DeleteError>& errors,
+                                                 FileManagerTreePanel::DeleteMode mode) {
+    const bool trash = mode == FileManagerTreePanel::DeleteMode::Trash;
+    const wxString trashName = FileManagerTreePanel::GetTrashName();
     wxString message;
     if (errors.size() == 1) {
         const auto& error = errors.front();
@@ -1020,7 +1213,7 @@ void MainFrame::HandleFileTreeBrowserDeleteError(const std::vector<FileBrowserTr
     wxMessageBox(message, title, wxOK | wxICON_ERROR, this);
 }
 
-void MainFrame::HandleFileTreeBrowserMoveError(const std::vector<FileBrowserTreePanel::MoveError>& errors) {
+void MainFrame::HandleFileTreeBrowserMoveError(const std::vector<FileManagerTreePanel::MoveError>& errors) {
     wxString message = _("Could not move the following items:") + "\n\n";
     for (const auto& error : errors) {
         const wxString detail = wxString::FromUTF8(error.error.message().c_str());
@@ -1029,7 +1222,7 @@ void MainFrame::HandleFileTreeBrowserMoveError(const std::vector<FileBrowserTree
     wxMessageBox(message, _("Move Files"), wxOK | wxICON_ERROR, this);
 }
 
-void MainFrame::HandleFileTreeBrowserCopyError(const std::vector<FileBrowserTreePanel::CopyError>& errors) {
+void MainFrame::HandleFileTreeBrowserCopyError(const std::vector<FileManagerTreePanel::CopyError>& errors) {
     wxString message = _("Could not copy the following items:") + "\n\n";
     for (const auto& error : errors) {
         const wxString detail = wxString::FromUTF8(error.error.message().c_str());
@@ -1038,14 +1231,48 @@ void MainFrame::HandleFileTreeBrowserCopyError(const std::vector<FileBrowserTree
     wxMessageBox(message, _("Copy Files"), wxOK | wxICON_ERROR, this);
 }
 
-void MainFrame::HandleFileTreeBrowserRenameError(const FileBrowserTreePanel::RenameError& error) {
+void MainFrame::HandleFileTreeBrowserRenameError(const FileManagerTreePanel::RenameError& error) {
     const wxString detail = wxString::FromUTF8(error.error.message().c_str());
     const wxString message = wxString::Format(_("Could not rename \"%s\" to \"%s\": %s"), error.oldName.c_str(),
                                               error.newName.c_str(), detail.c_str());
     wxMessageBox(message, _("Rename"), wxOK | wxICON_ERROR, this);
 }
 
-bool MainFrame::HandleFileTreeBrowserConfirmOverwrite(const FileBrowserTreePanel::OverwritePrompt& prompt) {
+void MainFrame::HandleFileTreeBrowserJobStarted(AsyncFileManager::JobId jobId,
+                                                AsyncFileManager::OperationKind operation) {
+    if (!IsTransferOperation(operation)) {
+        return;
+    }
+    m_activeTransferJobId = jobId;
+    m_replaceEditorStatusOnPreviewReady = false;
+    statusBar->SetStatusText(wxString::Format(_("%s..."), TransferActionLabel(operation).c_str()));
+}
+
+void MainFrame::HandleFileTreeBrowserJobProgress(const AsyncFileManager::TransferProgress& progress) {
+    if (!IsTransferOperation(progress.operation) || progress.phase == AsyncFileManager::TransferPhase::Completed) {
+        return;
+    }
+    m_activeTransferJobId = progress.jobId;
+    m_replaceEditorStatusOnPreviewReady = false;
+    statusBar->SetStatusText(FormatTransferProgress(progress));
+}
+
+void MainFrame::HandleFileTreeBrowserJobCompleted(const AsyncFileManagerResultEvent& event) {
+    if (!IsTransferOperation(event.operation)) {
+        return;
+    }
+    if (!m_activeTransferJobId || *m_activeTransferJobId != event.jobId) {
+        return;
+    }
+    m_activeTransferJobId.reset();
+    if (m_currentDocument.IsOk()) {
+        statusBar->SetStatusText(m_currentDocument.GetFullPath());
+    } else {
+        statusBar->SetStatusText(wxString{});
+    }
+}
+
+bool MainFrame::HandleFileTreeBrowserConfirmOverwrite(const FileManagerTreePanel::OverwritePrompt& prompt) {
     if (IsSameFilePath(m_currentDocument, prompt.destination) && m_markdownEditorPanel->HasUnsavedChanges()) {
         wxMessageBox(_("The destination is open with unsaved changes. Save or close it before replacing it."),
                      _("Replace File"), wxOK | wxICON_WARNING, this);
@@ -1065,12 +1292,12 @@ void MainFrame::HandleFileTreeBrowserDestinationUpdated(const wxFileName& destin
     }
 }
 
-bool MainFrame::IsCurrentDocumentAffectedByMove(const FileBrowserTreePanel::MovePrompt& moved) const {
+bool MainFrame::IsCurrentDocumentAffectedByMove(const FileManagerTreePanel::MovePrompt& moved) const {
     return IsSameFilePath(m_currentDocument, moved.path) ||
            (moved.isDirectory && IsFileWithinDirectory(m_currentDocument, moved.path));
 }
 
-bool MainFrame::HandleFileTreeBrowserBeforeMove(const std::vector<FileBrowserTreePanel::MovePrompt>& paths) {
+bool MainFrame::HandleFileTreeBrowserBeforeMove(const std::vector<FileManagerTreePanel::MovePrompt>& paths) {
     const bool affectsCurrentDocument =
         std::ranges::any_of(paths, [this](const auto& path) { return IsCurrentDocumentAffectedByMove(path); });
     if (affectsCurrentDocument && m_markdownEditorPanel->HasUnsavedChanges()) {
@@ -1084,7 +1311,7 @@ bool MainFrame::HandleFileTreeBrowserBeforeMove(const std::vector<FileBrowserTre
     return true;
 }
 
-void MainFrame::HandleFileTreeBrowserPathMoved(const FileBrowserTreePanel::MovePrompt& moved,
+void MainFrame::HandleFileTreeBrowserPathMoved(const FileManagerTreePanel::MovePrompt& moved,
                                                const wxFileName& destination) {
     if (IsCurrentDocumentAffectedByMove(moved)) {
         wxFileName relocated = destination;
@@ -1258,8 +1485,11 @@ void MainFrame::HandleOpenBookmarkedDocument(const wxFileName& document) {
 }
 
 void MainFrame::HandleFileTreeBrowserDirectoryChanged(const wxFileName& filePath) {
-    m_browsedDirectory = wxFileName::DirName(filePath.GetFullPath());
-    RefreshBrowserWatcher();
+    const wxFileName nextDirectory = wxFileName::DirName(filePath.GetFullPath());
+    if (!IsSameFilePath(m_browsedDirectory, nextDirectory) || m_fileBrowserWatcher == nullptr) {
+        m_browsedDirectory = nextDirectory;
+        RefreshBrowserWatcher();
+    }
     UpdateBookmarkCommands();
 }
 
@@ -1278,12 +1508,15 @@ void MainFrame::RefreshBrowserWatcher() {
 void MainFrame::HandleMarkdownDocumentChanged(const MarkdownEditorPanel::DocumentChange& change) {
     m_currentDocument = change.filePath;
     toolBar->EnableTool(m_editTool->GetId(), true);
+    m_viewMenu->Enable(wxID_TOGGLE_MARKDOWN_EDITOR_PANEL_MENU_ITEM, true);
+    m_viewMenu->Enable(wxID_TOGGLE_HTML_SOURCE_PANEL_MENU_ITEM, true);
 
     if (change.filePath.IsOk()) {
         SetTitle(change.filePath.GetFullName() + " - " + kApplicationTitle);
     } else {
         SetTitle(_("Untitled") + wxString(" - ") + kApplicationTitle);
         statusBar->SetStatusText(wxString{});
+        m_activeTransferJobId.reset();
         m_replaceEditorStatusOnPreviewReady = false;
     }
 
@@ -1291,6 +1524,8 @@ void MainFrame::HandleMarkdownDocumentChanged(const MarkdownEditorPanel::Documen
         // Explicit navigation and Save As follow/select the active file. Live
         // reloads deliberately leave the user's browsed directory alone.
         m_fileBrowserPanel->ShowFile(change.filePath);
+    } else if (change.reason == MarkdownEditorPanel::ChangeReason::Saved) {
+        m_fileBrowserPanel->RefreshFile(change.filePath);
     }
 
     UpdateBookmarkCommands();
@@ -1304,6 +1539,7 @@ void MainFrame::HandleMarkdownDocumentChanged(const MarkdownEditorPanel::Documen
 
 void MainFrame::HandleMarkdownEditorStatusChanged(const MarkdownEditorPanel::StatusMessage& message) {
     statusBar->SetStatusText(message.label);
+    m_activeTransferJobId.reset();
     m_replaceEditorStatusOnPreviewReady = message.replaceOnPreviewReady;
 }
 

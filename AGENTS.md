@@ -129,7 +129,8 @@ Suite-wide and quality commands:
 - `make rebuild` — incrementally build the configured complete suite.
 - `make format` — run clang-format over hand-written C++ only; generated `*Wx.*` files are skipped.
 - `make check` — cppcheck static analysis over `libs` + `apps` (excludes wxFormBuilder-generated
-  `*Wx.h`/`*Wx.cpp`; exits non-zero on any finding). Run it before committing.
+  `*Wx.h`/`*Wx.cpp`; exits non-zero on any finding). Run `make format && make check` before each
+  commit.
 
 Isolated app builds land in `build/<tool>/`; the suite build lands in `build/`. The app `*-all` and
 `*-dev` targets run the executable in the foreground after building, so they remain attached until
@@ -174,8 +175,9 @@ dispatch, not on ordinary feature-branch pushes or pull requests. Path filters b
 shared `libs/`, `cmake/`, or top-level build changes, and only the affected app for app-local
 changes. CI artifacts are temporary test installers; they are not GitHub Releases.
 
-An explicit request to commit authorizes the required `make check`, including a rerun after fixing
-findings. Otherwise, run `make check` only with approval for that exact command. App and component
+Before each commit, the agent must run `make format && make check`. An explicit request to commit
+authorizes running `make format && make check`, including a rerun after fixing findings. Otherwise,
+run `make format` or `make check` only with approval for that exact command. App and component
 builds still require separate approval. Before handing off website changes, run `npm run check`,
 `npm run build`, and `npm run preview` only with approval. Report which commands ran. A successful
 check or build never authorizes a commit or push.

@@ -89,21 +89,32 @@ MainFrameWx::MainFrameWx( wxWindow* parent, wxWindowID id, const wxString& title
 	m_toggleFileBrowserMenuItem = new wxMenuItem( m_viewMenu, wxID_TOGGLE_FILE_BROWSER_MENU_ITEM, wxString( _("File Browser") ) , wxEmptyString, wxITEM_CHECK );
 	m_viewMenu->Append( m_toggleFileBrowserMenuItem );
 
-	wxMenuItem* m_toggleHtmlSourcePanelMenuItem;
-	m_toggleHtmlSourcePanelMenuItem = new wxMenuItem( m_viewMenu, wxID_TOGGLE_HTML_SOURCE_PANEL_MENU_ITEM, wxString( _("HTML Source") ) , wxEmptyString, wxITEM_CHECK );
-	m_viewMenu->Append( m_toggleHtmlSourcePanelMenuItem );
-
 	wxMenuItem* m_toggleMarkdownEditorPanelMenuItem;
 	m_toggleMarkdownEditorPanelMenuItem = new wxMenuItem( m_viewMenu, wxID_TOGGLE_MARKDOWN_EDITOR_PANEL_MENU_ITEM, wxString( _("Markdown Editor") ) , wxEmptyString, wxITEM_CHECK );
 	m_viewMenu->Append( m_toggleMarkdownEditorPanelMenuItem );
-
-	wxMenuItem* m_wordWrap;
-	m_wordWrap = new wxMenuItem( m_viewMenu, wxID_WORDWRAP, wxString( _("Word Wrap") ) , wxEmptyString, wxITEM_CHECK );
-	m_viewMenu->Append( m_wordWrap );
+	m_toggleMarkdownEditorPanelMenuItem->Enable( false );
 
 	m_themeSubmenu = new wxMenu();
 	wxMenuItem* m_themeSubmenuItem = new wxMenuItem( m_viewMenu, wxID_ANY, _("Theme"), wxEmptyString, wxITEM_NORMAL, m_themeSubmenu );
 	m_viewMenu->Append( m_themeSubmenuItem );
+
+	wxMenu* m_moreOptionsSubmenu;
+	m_moreOptionsSubmenu = new wxMenu();
+	wxMenuItem* m_moreOptionsSubmenuItem = new wxMenuItem( m_viewMenu, wxID_ANY, _("More"), wxEmptyString, wxITEM_NORMAL, m_moreOptionsSubmenu );
+	wxMenuItem* m_editorWordWrapMenuItem;
+	m_editorWordWrapMenuItem = new wxMenuItem( m_moreOptionsSubmenu, wxID_EDITORWORDWRAP_MENU_ITEM, wxString( _("Editor Word Wrap") ) , wxEmptyString, wxITEM_CHECK );
+	m_moreOptionsSubmenu->Append( m_editorWordWrapMenuItem );
+
+	wxMenuItem* m_viewFileBrowserDetailsMenuItem;
+	m_viewFileBrowserDetailsMenuItem = new wxMenuItem( m_moreOptionsSubmenu, wxID_VIEW_FILE_BROWSER_DETAILS_MENU_ITEM, wxString( _("Details in File Browser") ) , wxEmptyString, wxITEM_CHECK );
+	m_moreOptionsSubmenu->Append( m_viewFileBrowserDetailsMenuItem );
+
+	wxMenuItem* m_toggleHtmlSourcePanelMenuItem;
+	m_toggleHtmlSourcePanelMenuItem = new wxMenuItem( m_moreOptionsSubmenu, wxID_TOGGLE_HTML_SOURCE_PANEL_MENU_ITEM, wxString( _("HTML Source") ) , wxEmptyString, wxITEM_CHECK );
+	m_moreOptionsSubmenu->Append( m_toggleHtmlSourcePanelMenuItem );
+	m_toggleHtmlSourcePanelMenuItem->Enable( false );
+
+	m_viewMenu->Append( m_moreOptionsSubmenuItem );
 
 	MenuBar->Append( m_viewMenu, _("View") );
 
@@ -111,6 +122,27 @@ MainFrameWx::MainFrameWx( wxWindow* parent, wxWindowID id, const wxString& title
 	wxMenuItem* m_fontMenuItem;
 	m_fontMenuItem = new wxMenuItem( m_settingsMenu, wxID_FONT, wxString( _("Font") ) , wxEmptyString, wxITEM_NORMAL );
 	m_settingsMenu->Append( m_fontMenuItem );
+
+	wxMenuItem* m_showFileBrowserDetailsMenuItem;
+	m_showFileBrowserDetailsMenuItem = new wxMenuItem( m_settingsMenu, wxID_SHOW_FILE_BROWSER_DETAILS_MENU_ITEM, wxString( _("Show File Browser Details") ) , wxEmptyString, wxITEM_CHECK );
+	m_settingsMenu->Append( m_showFileBrowserDetailsMenuItem );
+
+	wxMenu* m_defaultFileBrowserDirectorySubmenu;
+	m_defaultFileBrowserDirectorySubmenu = new wxMenu();
+	wxMenuItem* m_defaultFileBrowserDirectorySubmenuItem = new wxMenuItem( m_settingsMenu, wxID_ANY, _("Default File Browser Directory"), wxEmptyString, wxITEM_NORMAL, m_defaultFileBrowserDirectorySubmenu );
+	wxMenuItem* m_chooseDefaultFileBrowserDirectoryMenuItem;
+	m_chooseDefaultFileBrowserDirectoryMenuItem = new wxMenuItem( m_defaultFileBrowserDirectorySubmenu, wxID_CHOOSE_DEFAULT_FILE_BROWSER_DIRECTORY_MENU_ITEM, wxString( _("Choose Directory...") ) , wxEmptyString, wxITEM_NORMAL );
+	m_defaultFileBrowserDirectorySubmenu->Append( m_chooseDefaultFileBrowserDirectoryMenuItem );
+
+	wxMenuItem* m_resetDefaultFileBrowserDirectoryMenuItem;
+	m_resetDefaultFileBrowserDirectoryMenuItem = new wxMenuItem( m_defaultFileBrowserDirectorySubmenu, wxID_RESET_DEFAULT_FILE_BROWSER_DIRECTORY_MENU_ITEM, wxString( _("Reset to Home Directory") ) , wxEmptyString, wxITEM_NORMAL );
+	m_defaultFileBrowserDirectorySubmenu->Append( m_resetDefaultFileBrowserDirectoryMenuItem );
+
+	m_settingsMenu->Append( m_defaultFileBrowserDirectorySubmenuItem );
+
+	wxMenuItem* m_printLayoutMenuItem;
+	m_printLayoutMenuItem = new wxMenuItem( m_settingsMenu, wxID_PRINT_LAYOUT_MENU_ITEM, wxString( _("Print Layout...") ) , wxEmptyString, wxITEM_NORMAL );
+	m_settingsMenu->Append( m_printLayoutMenuItem );
 
 	MenuBar->Append( m_settingsMenu, _("Settings") );
 

@@ -8,6 +8,7 @@ The full project instructions live in AGENTS.md — read it.
 
 - **Never run `git commit` or `git push`** unless the user asks for it in that same message.
   Make the edits, then stop and report. A green pipeline is not approval.
+- Before each commit, run `make format && make check` (authorized by an explicit commit request).
 - **Never push to `main`** — not directly, not via `HEAD:main`, not force. "Commit and push"
   means the current branch. `main` changes only through a pull request.
 - **Never configure, build, run, or package without explicit approval for the exact command.**

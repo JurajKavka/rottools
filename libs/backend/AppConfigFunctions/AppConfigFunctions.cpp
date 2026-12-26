@@ -9,6 +9,7 @@ namespace {
 constexpr auto kEditorFontSetting = "/editor/font";
 constexpr auto kPrintFontSizePtSetting = "/print/fontSizePt";
 constexpr auto kFileBrowserKeyboardLayoutSetting = "/fileBrowser/keyboardLayout";
+constexpr auto kFileBrowserShowDetailsSetting = "/fileBrowser/showDetails";
 constexpr auto kFileBrowserDefaultDirectorySetting = "/fileBrowser/defaultDirectory";
 constexpr auto kBookmarksGroup = "/bookmarks";
 
@@ -89,6 +90,21 @@ bool LoadMacOsStyleFileBrowserKeys() {
 void SaveMacOsStyleFileBrowserKeys(bool macOsStyle) {
     wxConfigBase* config = wxConfigBase::Get();
     if (config->Write(kFileBrowserKeyboardLayoutSetting, wxString(macOsStyle ? "macOs" : "windows"))) {
+        config->Flush();
+    }
+}
+
+bool LoadShowFileBrowserDetails() {
+    bool showDetails = false;
+    if (!wxConfigBase::Get()->Read(kFileBrowserShowDetailsSetting, &showDetails)) {
+        return false;
+    }
+    return showDetails;
+}
+
+void SaveShowFileBrowserDetails(bool showDetails) {
+    wxConfigBase* config = wxConfigBase::Get();
+    if (config->Write(kFileBrowserShowDetailsSetting, showDetails)) {
         config->Flush();
     }
 }

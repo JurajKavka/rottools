@@ -54,7 +54,7 @@ void RestoreExpandedNodes(wxDataViewCtrl* ctrl, const FileTreeViewModel::ModelNo
 FileTreeViewPanel::FileTreeViewPanel(wxWindow* parent) : FileTreeViewPanel(parent, {}, {}) {}
 
 FileTreeViewPanel::FileTreeViewPanel(wxWindow* parent, Options options, Callbacks callbacks)
-    : FileTreeViewPanelWx(parent),
+    : FileTreeViewPanelWx(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize),
       m_options(std::move(options)),
       m_callbacks(std::move(callbacks)),
       m_dataViewCtrl(new wxDataViewCtrl(this, wxID_ANY, wxDefaultPosition, wxDefaultSize,
@@ -164,6 +164,28 @@ void FileTreeViewPanel::ApplyConfiguredColumnWidths() {
         }
     }
     nameCol->SetWidth(nameWidth);
+}
+
+void FileTreeViewPanel::FitSingleNameColumnToClientWidth() {
+    if (m_options.showHeader || !m_options.extraColumns.empty() || m_options.nameColumnWidth == wxCOL_WIDTH_AUTOSIZE ||
+        m_options.nameColumnWidth > 0) {
+        return;
+    }
+    if (m_dataViewCtrl->GetColumnCount() == 0) {
+        return;
+    }
+    wxDataViewColumn* nameCol = m_dataViewCtrl->GetColumn(0);
+    if (nameCol == nullptr) {
+        return;
+    }
+    const int clientWidth = m_dataViewCtrl->GetClientSize().GetWidth();
+    if (clientWidth <= 0) {
+        return;
+    }
+    const int targetWidth = std::max(nameCol->GetMinWidth(), clientWidth);
+    if (nameCol->GetWidth() != targetWidth) {
+        nameCol->SetWidth(targetWidth);
+    }
 }
 
 void FileTreeViewPanel::ScheduleInitialColumnWidthsIfReady() {
@@ -681,7 +703,11 @@ void FileTreeViewPanel::HandleShow(wxShowEvent& event) {
 }
 
 void FileTreeViewPanel::HandleDataViewSize(wxSizeEvent& event) {
-    ScheduleInitialColumnWidthsIfReady();
+    if (m_needsInitialColumnWidths) {
+        ScheduleInitialColumnWidthsIfReady();
+    } else {
+        FitSingleNameColumnToClientWidth();
+    }
     event.Skip();
 }
 
