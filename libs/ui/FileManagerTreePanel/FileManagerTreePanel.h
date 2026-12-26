@@ -145,6 +145,9 @@ class FileManagerTreePanel final : public FileTreeViewPanel {
     struct ManagerOptions {
         ViewMode viewMode = ViewMode::FlatList;
         bool showMetadataColumns = false;
+        bool allowViewModeSwitch = true;
+        bool showHiddenFiles = false;
+        int fileTypeSelection = 0;
     };
 
     /** @p fileManager must outlive this panel. */
@@ -161,10 +164,15 @@ class FileManagerTreePanel final : public FileTreeViewPanel {
     void ShowFile(const wxFileName& fileName);
     [[nodiscard]] wxFileName GetCurrentDirectory() const;
     void ReloadCurrentDir();
+    void RefreshFile(const wxFileName& filePath);
     [[nodiscard]] bool IsShowingDir(const wxFileName& dir) const;
 
     void SetViewMode(ViewMode mode);
     [[nodiscard]] ViewMode GetViewMode() const;
+    [[nodiscard]] bool GetShowMetadataColumns() const;
+    [[nodiscard]] bool HasActiveMutationJobs() const;
+    [[nodiscard]] bool GetShowHiddenFiles() const;
+    [[nodiscard]] int GetFileTypeSelection() const;
 
     /// Returns true if the browser handled Open or kept an inline edit active (macOS File -> Open hook).
     [[nodiscard]] bool HandleOpenMenuCommand();
@@ -219,6 +227,7 @@ class FileManagerTreePanel final : public FileTreeViewPanel {
     AsyncFileManager::Manager& m_fileManager;
     ViewMode m_viewMode = ViewMode::FlatList;
     bool m_showMetadataColumns = false;
+    bool m_allowViewModeSwitch = true;
     wxBitmapBundle m_folderIcon;
     wxBitmapBundle m_markdownIcon;
 

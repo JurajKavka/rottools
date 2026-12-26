@@ -192,13 +192,19 @@ FileManagerTreePanel::FileManagerTreePanel(wxWindow* parent, AsyncFileManager::M
       m_fileManager(fileManager),
       m_viewMode(options.viewMode),
       m_showMetadataColumns(options.showMetadataColumns),
+      m_allowViewModeSwitch(options.allowViewModeSwitch),
       m_folderIcon(rottools::ui::icons::Folder()),
       m_markdownIcon(rottools::ui::icons::MarkdownFile()),
       m_fileTypeFilters(std::move(fileTypeFilters)),
       m_hostCallbacks(std::move(callbacks)) {
+    m_listOptions.showHidden = options.showHiddenFiles;
     m_listOptions.sortBy = AsyncFileManager::DirectorySortField::Name;
     m_listOptions.sortAscending = true;
     m_listOptions.directoriesFirst = true;
+    if (options.fileTypeSelection >= 0 &&
+        static_cast<std::size_t>(options.fileTypeSelection) < m_fileTypeFilters.size()) {
+        m_fileTypeSelection = options.fileTypeSelection;
+    }
 
     SetViewCallbacks({
         .onItemActivated = std::bind_front(&FileManagerTreePanel::HandleTreeItemActivated, this),
@@ -281,6 +287,27 @@ void FileManagerTreePanel::ReloadCurrentDir() {
     }
 }
 
+void FileManagerTreePanel::RefreshFile(const wxFileName& filePath) {
+    if (!m_showMetadataColumns || !filePath.IsOk() || !m_currentPath.IsOk()) {
+        return;
+    }
+    wxFileName absoluteFile(filePath);
+    absoluteFile.MakeAbsolute();
+    const wxFileName parentDir = wxFileName::DirName(absoluteFile.GetPath());
+    if (IsShowingDir(parentDir)) {
+        ReloadCurrentDir();
+        return;
+    }
+    if (m_viewMode == ViewMode::Tree) {
+        const bool inExpandedDir = std::ranges::any_of(m_expandedRelDirs, [this, &parentDir](const wxString& relDir) {
+            return IsSameFilePath(ResolveRelativeDir(relDir), parentDir);
+        });
+        if (inExpandedDir) {
+            ReloadCurrentDir();
+        }
+    }
+}
+
 bool FileManagerTreePanel::IsShowingDir(const wxFileName& dir) const {
     return m_currentPath.IsOk() && m_currentPath.SameAs(wxFileName::DirName(dir.GetFullPath()));
 }
@@ -300,6 +327,22 @@ void FileManagerTreePanel::SetViewMode(ViewMode mode) {
 
 FileManagerTreePanel::ViewMode FileManagerTreePanel::GetViewMode() const {
     return m_viewMode;
+}
+
+bool FileManagerTreePanel::GetShowMetadataColumns() const {
+    return m_showMetadataColumns;
+}
+
+bool FileManagerTreePanel::HasActiveMutationJobs() const {
+    return !m_mutationJobs.empty();
+}
+
+bool FileManagerTreePanel::GetShowHiddenFiles() const {
+    return m_listOptions.showHidden;
+}
+
+int FileManagerTreePanel::GetFileTypeSelection() const {
+    return m_fileTypeSelection;
 }
 
 bool FileManagerTreePanel::HandleOpenMenuCommand() {
@@ -1255,10 +1298,14 @@ void FileManagerTreePanel::HandleTreeContextMenu(const wxString& clickedId, cons
     menu.Enable(pasteId, pasteDirExists && FileManagerClipboard::HasFiles());
     menu.AppendSeparator();
 
-    const int listModeId = menu.AppendRadioItem(wxID_ANY, _("View as List"))->GetId();
-    const int treeModeId = menu.AppendRadioItem(wxID_ANY, _("View as Tree"))->GetId();
-    menu.Check(listModeId, m_viewMode == ViewMode::FlatList);
-    menu.Check(treeModeId, m_viewMode == ViewMode::Tree);
+    int listModeId = wxID_NONE;
+    int treeModeId = wxID_NONE;
+    if (m_allowViewModeSwitch) {
+        listModeId = menu.AppendRadioItem(wxID_ANY, _("View as List"))->GetId();
+        treeModeId = menu.AppendRadioItem(wxID_ANY, _("View as Tree"))->GetId();
+        menu.Check(listModeId, m_viewMode == ViewMode::FlatList);
+        menu.Check(treeModeId, m_viewMode == ViewMode::Tree);
+    }
     const int homeId = menu.Append(wxID_ANY, _("Home"))->GetId();
     menu.AppendSeparator();
 
@@ -1312,9 +1359,9 @@ void FileManagerTreePanel::HandleTreeContextMenu(const wxString& clickedId, cons
         MoveToTrash(deletePaths);
     } else if (choice == deleteId) {
         PermanentlyDelete(deletePaths);
-    } else if (choice == listModeId) {
+    } else if (listModeId != wxID_NONE && choice == listModeId) {
         SetViewMode(ViewMode::FlatList);
-    } else if (choice == treeModeId) {
+    } else if (treeModeId != wxID_NONE && choice == treeModeId) {
         SetViewMode(ViewMode::Tree);
     } else if (choice == homeId && m_hostCallbacks.onHomeRequested) {
         m_hostCallbacks.onHomeRequested();
