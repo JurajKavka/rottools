@@ -11,7 +11,7 @@
 #include <vector>
 
 #include "CsvEditor.h"
-#include "FileBrowserTreePanel.h"
+#include "FileManagerTreePanel.h"
 #include "MainFrameWx.h"
 #include "ScintillaTextEditorPanel.h"
 
@@ -28,22 +28,29 @@ class MainFrame final : public MainFrameWx {
         FileBrowser,
     };
 
+    AsyncFileManager::Manager& m_fileManager;
     wxMenu* m_tableMenu = nullptr;
+    wxMenuItem* m_viewFileBrowserDetailsMenuItem = nullptr;
+    wxMenuItem* m_showFileBrowserDetailsMenuItem = nullptr;
+#ifdef __WXOSX__
     wxMenuItem* m_macFileBrowserKeys = nullptr;
     wxMenuItem* m_windowsStyleFileBrowserKeys = nullptr;
+#endif
 
     wxSplitterWindow* m_mainSplitter = nullptr;
     wxSplitterWindow* m_rightSplitter = nullptr;
-    FileBrowserTreePanel* m_fileBrowserPanel = nullptr;
+    FileManagerTreePanel* m_fileBrowserPanel = nullptr;
+    bool m_savedShowFileBrowserDetails = false;
     CsvEditor* m_csvEditor = nullptr;
     ScintillaTextEditorPanel* m_csvSourcePanel = nullptr;
 
-    int m_fileBrowserWidth = 260;
+    int m_fileBrowserWidth = 0;
     int m_editorWidth = 0;
 
     std::unique_ptr<FsWatcher> m_browserWatcher;
     std::unique_ptr<FsWatcher> m_documentWatcher;
     wxFileName m_watchedDirectory;
+    std::optional<AsyncFileManager::JobId> m_activeTransferJobId;
 
     wxFindReplaceData m_findData{wxFR_DOWN};
     wxFindReplaceData m_browserFindData{wxFR_DOWN};
@@ -67,6 +74,7 @@ class MainFrame final : public MainFrameWx {
     void HandleCloseMenuItemClick(wxCommandEvent& event);
     void HandleAboutMenuItemClick(wxCommandEvent& event);
     void HandleOpenFileMenuItemClick(wxCommandEvent& event);
+    void HandleUpdateOpenMenuItem(wxUpdateUIEvent& event);
     void HandleOpenToolClick(wxCommandEvent& event);
     void HandleEditToolClick(wxCommandEvent& event);
     void HandleSaveMenuItemClick(wxCommandEvent& event);
@@ -114,9 +122,19 @@ class MainFrame final : public MainFrameWx {
     void HandleMenuHighlight(wxMenuEvent& event);
 #endif
 
+    [[nodiscard]] static bool HasActiveBrowserMutations();
+    void SetShowFileBrowserDetails(bool showDetails);
+    void PopulateViewFileBrowserDetailsMenu();
+    void HandleViewFileBrowserDetails(wxCommandEvent& event);
+    void HandleUpdateViewFileBrowserDetails(wxUpdateUIEvent& event);
+    void PopulateShowFileBrowserDetailsMenu();
+    void HandleShowFileBrowserDetails(wxCommandEvent& event);
+    void HandleUpdateShowFileBrowserDetails(wxUpdateUIEvent& event);
+#ifdef __WXOSX__
     void PopulateFileBrowserKeyboardLayoutMenu();
     void SetFileBrowserKeyboardLayout(bool macOsStyle);
     void HandleFileBrowserKeyboardLayout(wxCommandEvent& event);
+#endif
     void PopulateDefaultFileBrowserDirectoryMenu();
     void HandleChooseDefaultFileBrowserDirectory(wxCommandEvent& event);
     void HandleResetDefaultFileBrowserDirectory(wxCommandEvent& event);
@@ -144,32 +162,38 @@ class MainFrame final : public MainFrameWx {
     std::optional<wxFileName> HandleSelectSaveFile(const wxFileName& currentFile);
     void HandleFirstRowAsHeaderChanged(bool enabled);
 
+    FileManagerTreePanel* CreateFileBrowserPanel(bool showMetadataColumns = false, bool showHiddenFiles = false,
+                                                 int fileTypeSelection = 0);
+    void HandleFileTreeBrowserDirectoryListError(const FileManagerTreePanel::DirectoryListError& error);
     void HandleFileBrowserHomeRequested();
     void HandleFileBrowserCloseRequested();
     void HandleDirectoryChanged(const wxFileName& directory);
     void HandleBrowserWatcherChange();
     void HandleDocumentWatcherChange();
     std::optional<wxString> HandleSelectBrowserFileName(const std::optional<wxString>& previousName);
-    void HandleBrowserCreateFileError(const FileBrowserTreePanel::CreateFileError& error);
+    void HandleBrowserCreateFileError(const FileManagerTreePanel::CreateFileError& error);
     std::optional<wxString> HandleSelectBrowserFolderName(const std::optional<wxString>& previousName);
-    void HandleBrowserCreateFolderError(const FileBrowserTreePanel::CreateFolderError& error);
-    bool HandleConfirmBrowserMoveToTrash(const std::vector<FileBrowserTreePanel::DeletePrompt>& paths);
-    bool HandleConfirmBrowserPermanentlyDelete(const std::vector<FileBrowserTreePanel::DeletePrompt>& paths);
-    bool ConfirmBrowserDelete(const std::vector<FileBrowserTreePanel::DeletePrompt>& paths, wxString message,
+    void HandleBrowserCreateFolderError(const FileManagerTreePanel::CreateFolderError& error);
+    bool HandleConfirmBrowserMoveToTrash(const std::vector<FileManagerTreePanel::DeletePrompt>& paths);
+    bool HandleConfirmBrowserPermanentlyDelete(const std::vector<FileManagerTreePanel::DeletePrompt>& paths);
+    bool ConfirmBrowserDelete(const std::vector<FileManagerTreePanel::DeletePrompt>& paths, wxString message,
                               const wxString& action);
-    void HandleBrowserPathDeleted(const FileBrowserTreePanel::DeletePrompt& deleted);
-    void HandleBrowserDeleteError(const std::vector<FileBrowserTreePanel::DeleteError>& errors,
-                                  FileBrowserTreePanel::DeleteMode mode);
-    void HandleFileTreeBrowserMoveError(const std::vector<FileBrowserTreePanel::MoveError>& errors);
-    void HandleFileTreeBrowserCopyError(const std::vector<FileBrowserTreePanel::CopyError>& errors);
-    void HandleFileTreeBrowserRenameError(const FileBrowserTreePanel::RenameError& error);
-    bool HandleFileTreeBrowserConfirmOverwrite(const FileBrowserTreePanel::OverwritePrompt& prompt);
+    void HandleBrowserPathDeleted(const FileManagerTreePanel::DeletePrompt& deleted);
+    void HandleBrowserDeleteError(const std::vector<FileManagerTreePanel::DeleteError>& errors,
+                                  FileManagerTreePanel::DeleteMode mode);
+    void HandleFileTreeBrowserMoveError(const std::vector<FileManagerTreePanel::MoveError>& errors);
+    void HandleFileTreeBrowserCopyError(const std::vector<FileManagerTreePanel::CopyError>& errors);
+    void HandleFileTreeBrowserRenameError(const FileManagerTreePanel::RenameError& error);
+    void HandleFileTreeBrowserJobStarted(AsyncFileManager::JobId jobId, AsyncFileManager::OperationKind operation);
+    void HandleFileTreeBrowserJobProgress(const AsyncFileManager::TransferProgress& progress);
+    void HandleFileTreeBrowserJobCompleted(const AsyncFileManagerResultEvent& event);
+    bool HandleFileTreeBrowserConfirmOverwrite(const FileManagerTreePanel::OverwritePrompt& prompt);
     void HandleFileTreeBrowserDestinationUpdated(const wxFileName& destination);
-    bool HandleFileTreeBrowserBeforeMove(const std::vector<FileBrowserTreePanel::MovePrompt>& paths);
-    void HandleFileTreeBrowserPathMoved(const FileBrowserTreePanel::MovePrompt& moved, const wxFileName& destination);
+    bool HandleFileTreeBrowserBeforeMove(const std::vector<FileManagerTreePanel::MovePrompt>& paths);
+    void HandleFileTreeBrowserPathMoved(const FileManagerTreePanel::MovePrompt& moved, const wxFileName& destination);
 
-    [[nodiscard]] bool IsCurrentDocumentAffectedByMove(const FileBrowserTreePanel::MovePrompt& moved) const;
-    [[nodiscard]] bool IsCurrentDocumentAffectedByDelete(const FileBrowserTreePanel::DeletePrompt& deleted) const;
+    [[nodiscard]] bool IsCurrentDocumentAffectedByMove(const FileManagerTreePanel::MovePrompt& moved) const;
+    [[nodiscard]] bool IsCurrentDocumentAffectedByDelete(const FileManagerTreePanel::DeletePrompt& deleted) const;
     [[nodiscard]] bool HasAnyUnsavedChanges() const;
     [[nodiscard]] bool ConfirmSaveAllBeforeDiscard();
     [[nodiscard]] bool SaveDocument();
@@ -182,7 +206,8 @@ class MainFrame final : public MainFrameWx {
     void OpenFindDialog(SearchTarget target, bool replace, wxFindReplaceData& findData, const wxString& title);
 
    public:
-    explicit MainFrame(wxWindow* parent, const wxFileName& initialDirectory = {});
+    explicit MainFrame(wxWindow* parent, AsyncFileManager::Manager& fileManager,
+                       const wxFileName& initialDirectory = {});
     ~MainFrame() override;
 
     void HandleOpenFile(const wxFileName& filePath);
