@@ -41,6 +41,9 @@ void SavePrintLayoutSettings(const PrintLayoutSettings& settings);
 [[nodiscard]] bool LoadMacOsStyleFileBrowserKeys();
 void SaveMacOsStyleFileBrowserKeys(bool macOsStyle);
 
+[[nodiscard]] bool LoadShowFileBrowserDetails();
+void SaveShowFileBrowserDetails(bool showDetails);
+
 /** Load the configured default file browser directory, or an invalid wxFileName if unset. */
 [[nodiscard]] wxFileName LoadDefaultFileBrowserDirectory();
 
