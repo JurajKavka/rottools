@@ -66,6 +66,7 @@ class MainFrame : public MainFrameWx {
      * newer save confirmations and external-change warnings remain visible.
      */
     bool m_replaceEditorStatusOnPreviewReady = false;
+    std::optional<AsyncFileManager::JobId> m_activeTransferJobId;
     wxFindReplaceData m_findData{wxFR_DOWN};
     wxFindReplaceData m_browserFindData{wxFR_DOWN};
     wxFindReplaceDialog* m_findDialog = nullptr;
@@ -165,6 +166,9 @@ class MainFrame : public MainFrameWx {
     void HandleFileTreeBrowserMoveError(const std::vector<FileManagerTreePanel::MoveError>& errors);
     void HandleFileTreeBrowserCopyError(const std::vector<FileManagerTreePanel::CopyError>& errors);
     void HandleFileTreeBrowserRenameError(const FileManagerTreePanel::RenameError& error);
+    void HandleFileTreeBrowserJobStarted(AsyncFileManager::JobId jobId, AsyncFileManager::OperationKind operation);
+    void HandleFileTreeBrowserJobProgress(const AsyncFileManager::TransferProgress& progress);
+    void HandleFileTreeBrowserJobCompleted(const AsyncFileManagerResultEvent& event);
     bool HandleFileTreeBrowserConfirmOverwrite(const FileManagerTreePanel::OverwritePrompt& prompt);
     void HandleFileTreeBrowserDestinationUpdated(const wxFileName& destination);
     bool HandleFileTreeBrowserBeforeMove(const std::vector<FileManagerTreePanel::MovePrompt>& paths);

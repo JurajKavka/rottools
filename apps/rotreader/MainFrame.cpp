@@ -54,6 +54,59 @@ rottools::PrintLayoutSettings ToConfigLayout(const PrintLayoutValues& layout) {
         .fontSizePt = layout.fontSizePt,
     };
 }
+
+bool IsTransferOperation(AsyncFileManager::OperationKind operation) {
+    switch (operation) {
+        case AsyncFileManager::OperationKind::Copy:
+        case AsyncFileManager::OperationKind::Move:
+        case AsyncFileManager::OperationKind::Trash:
+        case AsyncFileManager::OperationKind::DeletePermanent:
+            return true;
+        case AsyncFileManager::OperationKind::CreateDirectory:
+        case AsyncFileManager::OperationKind::CreateFile:
+        case AsyncFileManager::OperationKind::Rename:
+        case AsyncFileManager::OperationKind::ListDirectory:
+        case AsyncFileManager::OperationKind::ScanTreeSize:
+        case AsyncFileManager::OperationKind::ListVolumes:
+        case AsyncFileManager::OperationKind::QueryVolume:
+            return false;
+    }
+    return false;
+}
+
+wxString TransferActionLabel(AsyncFileManager::OperationKind operation) {
+    switch (operation) {
+        case AsyncFileManager::OperationKind::Copy:
+            return _("Copying");
+        case AsyncFileManager::OperationKind::Move:
+            return _("Moving");
+        case AsyncFileManager::OperationKind::Trash:
+            return wxString::Format(_("Moving to %s"), FileManagerTreePanel::GetTrashName().c_str());
+        case AsyncFileManager::OperationKind::DeletePermanent:
+            return _("Deleting");
+        case AsyncFileManager::OperationKind::CreateDirectory:
+        case AsyncFileManager::OperationKind::CreateFile:
+        case AsyncFileManager::OperationKind::Rename:
+        case AsyncFileManager::OperationKind::ListDirectory:
+        case AsyncFileManager::OperationKind::ScanTreeSize:
+        case AsyncFileManager::OperationKind::ListVolumes:
+        case AsyncFileManager::OperationKind::QueryVolume:
+            return {};
+    }
+    return {};
+}
+
+wxString FormatTransferProgress(const AsyncFileManager::TransferProgress& progress) {
+    const wxString action = TransferActionLabel(progress.operation);
+    if (progress.phase == AsyncFileManager::TransferPhase::ScanningPreflight) {
+        return wxString::Format(_("%s: preparing..."), action.c_str());
+    }
+    if (progress.totalItems > 0) {
+        return wxString::Format(_("%s: %zu/%zu item(s)..."), action.c_str(), progress.itemsCompleted,
+                                progress.totalItems);
+    }
+    return wxString::Format(_("%s..."), action.c_str());
+}
 }  // namespace
 
 MainFrame::MainFrame(wxWindow* parent, AsyncFileManager::Manager& fileManager, const wxFileName& initialDirectory)
@@ -805,6 +858,7 @@ void MainFrame::HandleCopyEnglishReviewPromptMenuItemClick(wxCommandEvent&) {
     }
 
     statusBar->SetStatusText(_("English review prompt copied. Paste it into Codex or Claude Code."));
+    m_activeTransferJobId.reset();
     m_replaceEditorStatusOnPreviewReady = false;
 }
 
@@ -1001,7 +1055,10 @@ FileManagerTreePanel* MainFrame::CreateFileBrowserPanel(bool showMetadataColumns
          .onCopyError = std::bind_front(&MainFrame::HandleFileTreeBrowserCopyError, this),
          .onConfirmOverwrite = std::bind_front(&MainFrame::HandleFileTreeBrowserConfirmOverwrite, this),
          .onPathCopied = std::bind_front(&MainFrame::HandleFileTreeBrowserDestinationUpdated, this),
-         .onRenameError = std::bind_front(&MainFrame::HandleFileTreeBrowserRenameError, this)},
+         .onRenameError = std::bind_front(&MainFrame::HandleFileTreeBrowserRenameError, this),
+         .onJobStarted = std::bind_front(&MainFrame::HandleFileTreeBrowserJobStarted, this),
+         .onJobProgress = std::bind_front(&MainFrame::HandleFileTreeBrowserJobProgress, this),
+         .onJobCompleted = std::bind_front(&MainFrame::HandleFileTreeBrowserJobCompleted, this)},
         {{_("All files"), {FileManagerTreePanel::kFilterAllFiles}}, {_("Markdown"), {"md", "markdown"}}},
         {.viewMode = FileManagerTreePanel::ViewMode::FlatList,
          .showMetadataColumns = showMetadataColumns,
@@ -1160,6 +1217,40 @@ void MainFrame::HandleFileTreeBrowserRenameError(const FileManagerTreePanel::Ren
     const wxString message = wxString::Format(_("Could not rename \"%s\" to \"%s\": %s"), error.oldName.c_str(),
                                               error.newName.c_str(), detail.c_str());
     wxMessageBox(message, _("Rename"), wxOK | wxICON_ERROR, this);
+}
+
+void MainFrame::HandleFileTreeBrowserJobStarted(AsyncFileManager::JobId jobId,
+                                                AsyncFileManager::OperationKind operation) {
+    if (!IsTransferOperation(operation)) {
+        return;
+    }
+    m_activeTransferJobId = jobId;
+    m_replaceEditorStatusOnPreviewReady = false;
+    statusBar->SetStatusText(wxString::Format(_("%s..."), TransferActionLabel(operation).c_str()));
+}
+
+void MainFrame::HandleFileTreeBrowserJobProgress(const AsyncFileManager::TransferProgress& progress) {
+    if (!IsTransferOperation(progress.operation) || progress.phase == AsyncFileManager::TransferPhase::Completed) {
+        return;
+    }
+    m_activeTransferJobId = progress.jobId;
+    m_replaceEditorStatusOnPreviewReady = false;
+    statusBar->SetStatusText(FormatTransferProgress(progress));
+}
+
+void MainFrame::HandleFileTreeBrowserJobCompleted(const AsyncFileManagerResultEvent& event) {
+    if (!IsTransferOperation(event.operation)) {
+        return;
+    }
+    if (!m_activeTransferJobId || *m_activeTransferJobId != event.jobId) {
+        return;
+    }
+    m_activeTransferJobId.reset();
+    if (m_currentDocument.IsOk()) {
+        statusBar->SetStatusText(m_currentDocument.GetFullPath());
+    } else {
+        statusBar->SetStatusText(wxString{});
+    }
 }
 
 bool MainFrame::HandleFileTreeBrowserConfirmOverwrite(const FileManagerTreePanel::OverwritePrompt& prompt) {
@@ -1404,6 +1495,7 @@ void MainFrame::HandleMarkdownDocumentChanged(const MarkdownEditorPanel::Documen
     } else {
         SetTitle(_("Untitled") + wxString(" - ") + kApplicationTitle);
         statusBar->SetStatusText(wxString{});
+        m_activeTransferJobId.reset();
         m_replaceEditorStatusOnPreviewReady = false;
     }
 
@@ -1426,6 +1518,7 @@ void MainFrame::HandleMarkdownDocumentChanged(const MarkdownEditorPanel::Documen
 
 void MainFrame::HandleMarkdownEditorStatusChanged(const MarkdownEditorPanel::StatusMessage& message) {
     statusBar->SetStatusText(message.label);
+    m_activeTransferJobId.reset();
     m_replaceEditorStatusOnPreviewReady = message.replaceOnPreviewReady;
 }
 
