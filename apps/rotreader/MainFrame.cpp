@@ -147,7 +147,8 @@ MainFrame::MainFrame(wxWindow* parent, AsyncFileManager::Manager& fileManager, c
     // 1. Instantiate the panels: file browser on the left, and on the right a
     // nested splitter holding the rendered preview and the source/editor area
     m_mainSplitter = new wxSplitterWindow(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxSP_3D | wxSP_LIVE_UPDATE);
-    m_fileBrowserPanel = CreateFileBrowserPanel();
+    m_fileBrowserPanel = CreateFileBrowserPanel(rottools::LoadShowFileBrowserDetails());
+    PopulateShowFileBrowserDetailsMenu();
     PopulateFileBrowserKeyboardLayoutMenu();
     PopulateDefaultFileBrowserDirectoryMenu();
     PopulatePrintLayoutMenu();
@@ -593,6 +594,98 @@ void MainFrame::HandleMarkdownEditorPanelClose() {
 
 void MainFrame::HandleWordWrapMenuItemClick(wxCommandEvent& event) {
     m_markdownEditorPanel->SetWordWrap(event.IsChecked());
+}
+
+void MainFrame::PopulateShowFileBrowserDetailsMenu() {
+    m_showFileBrowserDetailsMenuItem = m_settingsMenu->AppendCheckItem(wxID_ANY, _("Show File Browser Details"));
+    m_showFileBrowserDetailsMenuItem->Check(m_fileBrowserPanel->GetShowMetadataColumns());
+    Bind(wxEVT_MENU, &MainFrame::HandleShowFileBrowserDetails, this, m_showFileBrowserDetailsMenuItem->GetId());
+    Bind(wxEVT_UPDATE_UI, &MainFrame::HandleUpdateShowFileBrowserDetails, this,
+         m_showFileBrowserDetailsMenuItem->GetId());
+}
+
+bool MainFrame::HasActiveBrowserMutations() {
+    for (auto* window : wxTopLevelWindows) {
+        if (const auto* frame = dynamic_cast<const MainFrame*>(window);
+            frame != nullptr && !frame->IsBeingDeleted() && frame->m_fileBrowserPanel != nullptr &&
+            frame->m_fileBrowserPanel->HasActiveMutationJobs()) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void MainFrame::SetShowFileBrowserDetails(bool showDetails) {
+    if (m_showFileBrowserDetailsMenuItem != nullptr) {
+        m_showFileBrowserDetailsMenuItem->Check(showDetails);
+    }
+    if (m_fileBrowserPanel == nullptr || m_fileBrowserPanel->GetShowMetadataColumns() == showDetails) {
+        return;
+    }
+
+    const wxFileName currentDir = m_fileBrowserPanel->GetCurrentDirectory();
+    const bool showHiddenFiles = m_fileBrowserPanel->GetShowHiddenFiles();
+    const int fileTypeSelection = m_fileBrowserPanel->GetFileTypeSelection();
+    const bool hadFocus = ContainsFocus(m_fileBrowserPanel);
+    const bool wasSplit = m_mainSplitter->IsSplit();
+    const int sashPosition = wasSplit ? m_mainSplitter->GetSashPosition() : m_fileBrowserWidth;
+
+    FileManagerTreePanel* oldPanel = m_fileBrowserPanel;
+    FileManagerTreePanel* newPanel = CreateFileBrowserPanel(showDetails, showHiddenFiles, fileTypeSelection);
+    m_fileBrowserPanel = newPanel;
+
+#ifdef __WXOSX__
+    if (m_macFileBrowserKeys != nullptr) {
+        SetFileBrowserKeyboardLayout(m_macFileBrowserKeys->IsChecked());
+    }
+#endif
+
+    if (wasSplit) {
+        m_mainSplitter->ReplaceWindow(oldPanel, newPanel);
+        if (sashPosition > 0) {
+            m_mainSplitter->SetSashPosition(sashPosition);
+        }
+    } else {
+        newPanel->Hide();
+    }
+
+    oldPanel->Hide();
+    oldPanel->Destroy();
+    Layout();
+
+    if (currentDir.IsOk() && currentDir.DirExists()) {
+        m_fileBrowserPanel->ListDir(currentDir);
+    } else {
+        m_fileBrowserPanel->ListDir(rottools::ResolveDefaultFileBrowserDirectory());
+    }
+
+    if (hadFocus && wasSplit) {
+        m_fileBrowserPanel->FocusTree();
+    }
+}
+
+void MainFrame::HandleShowFileBrowserDetails(wxCommandEvent& event) {
+    if (HasActiveBrowserMutations()) {
+        if (m_showFileBrowserDetailsMenuItem != nullptr && m_fileBrowserPanel != nullptr) {
+            m_showFileBrowserDetailsMenuItem->Check(m_fileBrowserPanel->GetShowMetadataColumns());
+        }
+        return;
+    }
+
+    const bool showDetails = event.IsChecked();
+    rottools::SaveShowFileBrowserDetails(showDetails);
+    for (auto* window : wxTopLevelWindows) {
+        if (auto* frame = dynamic_cast<MainFrame*>(window); frame != nullptr && !frame->IsBeingDeleted()) {
+            frame->SetShowFileBrowserDetails(showDetails);
+        }
+    }
+}
+
+void MainFrame::HandleUpdateShowFileBrowserDetails(wxUpdateUIEvent& event) {
+    event.Enable(!HasActiveBrowserMutations());
+    if (m_fileBrowserPanel != nullptr) {
+        event.Check(m_fileBrowserPanel->GetShowMetadataColumns());
+    }
 }
 
 void MainFrame::PopulateFileBrowserKeyboardLayoutMenu() {
@@ -1318,6 +1411,8 @@ void MainFrame::HandleMarkdownDocumentChanged(const MarkdownEditorPanel::Documen
         // Explicit navigation and Save As follow/select the active file. Live
         // reloads deliberately leave the user's browsed directory alone.
         m_fileBrowserPanel->ShowFile(change.filePath);
+    } else if (change.reason == MarkdownEditorPanel::ChangeReason::Saved) {
+        m_fileBrowserPanel->RefreshFile(change.filePath);
     }
 
     UpdateBookmarkCommands();

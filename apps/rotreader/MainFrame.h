@@ -34,6 +34,7 @@ class MainFrame : public MainFrameWx {
     HtmlSourcePanel* m_htmlSourcePanel = nullptr;
     MarkdownEditorPanel* m_markdownEditorPanel = nullptr;
     FileManagerTreePanel* m_fileBrowserPanel = nullptr;
+    wxMenuItem* m_showFileBrowserDetailsMenuItem = nullptr;
     wxMenuItem* m_macFileBrowserKeys = nullptr;
     wxMenuItem* m_windowsStyleFileBrowserKeys = nullptr;
     std::unique_ptr<BookmarkStore> m_bookmarkStore;
@@ -114,6 +115,11 @@ class MainFrame : public MainFrameWx {
     void HandleToggleMarkdownEditorPanelMenuItemClick(wxCommandEvent& event);
     void HandleWordWrapMenuItemClick(wxCommandEvent& event);
     void HandleFontMenuItemClick(wxCommandEvent& event);
+    void PopulateShowFileBrowserDetailsMenu();
+    [[nodiscard]] static bool HasActiveBrowserMutations();
+    void SetShowFileBrowserDetails(bool showDetails);
+    void HandleShowFileBrowserDetails(wxCommandEvent& event);
+    void HandleUpdateShowFileBrowserDetails(wxUpdateUIEvent& event);
     void PopulateFileBrowserKeyboardLayoutMenu();
     void SetFileBrowserKeyboardLayout(bool macOsStyle);
     void HandleFileBrowserKeyboardLayout(wxCommandEvent& event);
