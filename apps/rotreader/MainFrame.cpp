@@ -200,7 +200,9 @@ MainFrame::MainFrame(wxWindow* parent, AsyncFileManager::Manager& fileManager, c
     // 1. Instantiate the panels: file browser on the left, and on the right a
     // nested splitter holding the rendered preview and the source/editor area
     m_mainSplitter = new wxSplitterWindow(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxSP_3D | wxSP_LIVE_UPDATE);
-    m_fileBrowserPanel = CreateFileBrowserPanel(rottools::LoadShowFileBrowserDetails());
+    m_savedShowFileBrowserDetails = rottools::LoadShowFileBrowserDetails();
+    m_fileBrowserPanel = CreateFileBrowserPanel(m_savedShowFileBrowserDetails);
+    PopulateViewFileBrowserDetailsMenu();
     PopulateShowFileBrowserDetailsMenu();
     PopulateFileBrowserKeyboardLayoutMenu();
     PopulateDefaultFileBrowserDirectoryMenu();
@@ -656,9 +658,23 @@ void MainFrame::HandleWordWrapMenuItemClick(wxCommandEvent& event) {
     m_markdownEditorPanel->SetWordWrap(event.IsChecked());
 }
 
+void MainFrame::PopulateViewFileBrowserDetailsMenu() {
+    std::size_t fileBrowserPos = 0;
+    if (m_viewMenu->FindChildItem(wxID_TOGGLE_FILE_BROWSER_MENU_ITEM, &fileBrowserPos) != nullptr) {
+        m_viewFileBrowserDetailsMenuItem =
+            m_viewMenu->InsertCheckItem(fileBrowserPos + 1, wxID_ANY, _("Details in File Browser"));
+    } else {
+        m_viewFileBrowserDetailsMenuItem = m_viewMenu->AppendCheckItem(wxID_ANY, _("Details in File Browser"));
+    }
+    m_viewFileBrowserDetailsMenuItem->Check(m_fileBrowserPanel->GetShowMetadataColumns());
+    Bind(wxEVT_MENU, &MainFrame::HandleViewFileBrowserDetails, this, m_viewFileBrowserDetailsMenuItem->GetId());
+    Bind(wxEVT_UPDATE_UI, &MainFrame::HandleUpdateViewFileBrowserDetails, this,
+         m_viewFileBrowserDetailsMenuItem->GetId());
+}
+
 void MainFrame::PopulateShowFileBrowserDetailsMenu() {
     m_showFileBrowserDetailsMenuItem = m_settingsMenu->AppendCheckItem(wxID_ANY, _("Show File Browser Details"));
-    m_showFileBrowserDetailsMenuItem->Check(m_fileBrowserPanel->GetShowMetadataColumns());
+    m_showFileBrowserDetailsMenuItem->Check(m_savedShowFileBrowserDetails);
     Bind(wxEVT_MENU, &MainFrame::HandleShowFileBrowserDetails, this, m_showFileBrowserDetailsMenuItem->GetId());
     Bind(wxEVT_UPDATE_UI, &MainFrame::HandleUpdateShowFileBrowserDetails, this,
          m_showFileBrowserDetailsMenuItem->GetId());
@@ -676,8 +692,8 @@ bool MainFrame::HasActiveBrowserMutations() {
 }
 
 void MainFrame::SetShowFileBrowserDetails(bool showDetails) {
-    if (m_showFileBrowserDetailsMenuItem != nullptr) {
-        m_showFileBrowserDetailsMenuItem->Check(showDetails);
+    if (m_viewFileBrowserDetailsMenuItem != nullptr) {
+        m_viewFileBrowserDetailsMenuItem->Check(showDetails);
     }
     if (m_fileBrowserPanel == nullptr || m_fileBrowserPanel->GetShowMetadataColumns() == showDetails) {
         return;
@@ -724,10 +740,28 @@ void MainFrame::SetShowFileBrowserDetails(bool showDetails) {
     }
 }
 
+void MainFrame::HandleViewFileBrowserDetails(wxCommandEvent& event) {
+    if (m_fileBrowserPanel == nullptr || m_fileBrowserPanel->HasActiveMutationJobs()) {
+        if (m_viewFileBrowserDetailsMenuItem != nullptr && m_fileBrowserPanel != nullptr) {
+            m_viewFileBrowserDetailsMenuItem->Check(m_fileBrowserPanel->GetShowMetadataColumns());
+        }
+        return;
+    }
+    SetShowFileBrowserDetails(event.IsChecked());
+}
+
+void MainFrame::HandleUpdateViewFileBrowserDetails(wxUpdateUIEvent& event) {
+    const bool canToggle = m_fileBrowserPanel != nullptr && !m_fileBrowserPanel->HasActiveMutationJobs();
+    event.Enable(canToggle);
+    if (m_fileBrowserPanel != nullptr) {
+        event.Check(m_fileBrowserPanel->GetShowMetadataColumns());
+    }
+}
+
 void MainFrame::HandleShowFileBrowserDetails(wxCommandEvent& event) {
     if (HasActiveBrowserMutations()) {
-        if (m_showFileBrowserDetailsMenuItem != nullptr && m_fileBrowserPanel != nullptr) {
-            m_showFileBrowserDetailsMenuItem->Check(m_fileBrowserPanel->GetShowMetadataColumns());
+        if (m_showFileBrowserDetailsMenuItem != nullptr) {
+            m_showFileBrowserDetailsMenuItem->Check(m_savedShowFileBrowserDetails);
         }
         return;
     }
@@ -736,6 +770,10 @@ void MainFrame::HandleShowFileBrowserDetails(wxCommandEvent& event) {
     rottools::SaveShowFileBrowserDetails(showDetails);
     for (auto* window : wxTopLevelWindows) {
         if (auto* frame = dynamic_cast<MainFrame*>(window); frame != nullptr && !frame->IsBeingDeleted()) {
+            frame->m_savedShowFileBrowserDetails = showDetails;
+            if (frame->m_showFileBrowserDetailsMenuItem != nullptr) {
+                frame->m_showFileBrowserDetailsMenuItem->Check(showDetails);
+            }
             frame->SetShowFileBrowserDetails(showDetails);
         }
     }
@@ -743,9 +781,7 @@ void MainFrame::HandleShowFileBrowserDetails(wxCommandEvent& event) {
 
 void MainFrame::HandleUpdateShowFileBrowserDetails(wxUpdateUIEvent& event) {
     event.Enable(!HasActiveBrowserMutations());
-    if (m_fileBrowserPanel != nullptr) {
-        event.Check(m_fileBrowserPanel->GetShowMetadataColumns());
-    }
+    event.Check(m_savedShowFileBrowserDetails);
 }
 
 void MainFrame::PopulateFileBrowserKeyboardLayoutMenu() {
