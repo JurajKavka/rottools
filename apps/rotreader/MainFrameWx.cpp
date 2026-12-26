@@ -89,6 +89,10 @@ MainFrameWx::MainFrameWx( wxWindow* parent, wxWindowID id, const wxString& title
 	m_toggleFileBrowserMenuItem = new wxMenuItem( m_viewMenu, wxID_TOGGLE_FILE_BROWSER_MENU_ITEM, wxString( _("File Browser") ) , wxEmptyString, wxITEM_CHECK );
 	m_viewMenu->Append( m_toggleFileBrowserMenuItem );
 
+	wxMenuItem* m_viewFileBrowserDetailsMenuItem;
+	m_viewFileBrowserDetailsMenuItem = new wxMenuItem( m_viewMenu, wxID_VIEW_FILE_BROWSER_DETAILS_MENU_ITEM, wxString( _("Details in File Browser") ) , wxEmptyString, wxITEM_CHECK );
+	m_viewMenu->Append( m_viewFileBrowserDetailsMenuItem );
+
 	wxMenuItem* m_toggleHtmlSourcePanelMenuItem;
 	m_toggleHtmlSourcePanelMenuItem = new wxMenuItem( m_viewMenu, wxID_TOGGLE_HTML_SOURCE_PANEL_MENU_ITEM, wxString( _("HTML Source") ) , wxEmptyString, wxITEM_CHECK );
 	m_viewMenu->Append( m_toggleHtmlSourcePanelMenuItem );
@@ -111,6 +115,27 @@ MainFrameWx::MainFrameWx( wxWindow* parent, wxWindowID id, const wxString& title
 	wxMenuItem* m_fontMenuItem;
 	m_fontMenuItem = new wxMenuItem( m_settingsMenu, wxID_FONT, wxString( _("Font") ) , wxEmptyString, wxITEM_NORMAL );
 	m_settingsMenu->Append( m_fontMenuItem );
+
+	wxMenuItem* m_showFileBrowserDetailsMenuItem;
+	m_showFileBrowserDetailsMenuItem = new wxMenuItem( m_settingsMenu, wxID_SHOW_FILE_BROWSER_DETAILS_MENU_ITEM, wxString( _("Show File Browser Details") ) , wxEmptyString, wxITEM_CHECK );
+	m_settingsMenu->Append( m_showFileBrowserDetailsMenuItem );
+
+	wxMenu* m_defaultFileBrowserDirectorySubmenu;
+	m_defaultFileBrowserDirectorySubmenu = new wxMenu();
+	wxMenuItem* m_defaultFileBrowserDirectorySubmenuItem = new wxMenuItem( m_settingsMenu, wxID_ANY, _("Default file browser directory"), wxEmptyString, wxITEM_NORMAL, m_defaultFileBrowserDirectorySubmenu );
+	wxMenuItem* m_chooseDefaultFileBrowserDirectoryMenuItem;
+	m_chooseDefaultFileBrowserDirectoryMenuItem = new wxMenuItem( m_defaultFileBrowserDirectorySubmenu, wxID_CHOOSE_DEFAULT_FILE_BROWSER_DIRECTORY_MENU_ITEM, wxString( _("Choose Directory...") ) , wxEmptyString, wxITEM_NORMAL );
+	m_defaultFileBrowserDirectorySubmenu->Append( m_chooseDefaultFileBrowserDirectoryMenuItem );
+
+	wxMenuItem* m_resetDefaultFileBrowserDirectoryMenuItem;
+	m_resetDefaultFileBrowserDirectoryMenuItem = new wxMenuItem( m_defaultFileBrowserDirectorySubmenu, wxID_RESET_DEFAULT_FILE_BROWSER_DIRECTORY_MENU_ITEM, wxString( _("Reset to Home Directory") ) , wxEmptyString, wxITEM_NORMAL );
+	m_defaultFileBrowserDirectorySubmenu->Append( m_resetDefaultFileBrowserDirectoryMenuItem );
+
+	m_settingsMenu->Append( m_defaultFileBrowserDirectorySubmenuItem );
+
+	wxMenuItem* m_printLayoutMenuItem;
+	m_printLayoutMenuItem = new wxMenuItem( m_settingsMenu, wxID_PRINT_LAYOUT_MENU_ITEM, wxString( _("Print Layout...") ) , wxEmptyString, wxITEM_NORMAL );
+	m_settingsMenu->Append( m_printLayoutMenuItem );
 
 	MenuBar->Append( m_settingsMenu, _("Settings") );
 

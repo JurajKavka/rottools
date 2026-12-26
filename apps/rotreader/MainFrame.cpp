@@ -134,6 +134,7 @@ MainFrame::MainFrame(wxWindow* parent, AsyncFileManager::Manager& fileManager, c
     Bind(wxEVT_MENU, &MainFrame::HandleNewFileMenuItemClick, this, wxID_NEW_FILE);
     Bind(wxEVT_CLOSE_WINDOW, &MainFrame::HandleCloseWindow, this);
     Bind(wxEVT_MENU, &MainFrame::HandleOpenFileMenuItemClick, this, wxID_OPEN);
+    Bind(wxEVT_UPDATE_UI, &MainFrame::HandleUpdateOpenMenuItem, this, wxID_OPEN);
     Bind(wxEVT_MENU, &MainFrame::HandleSaveMenuItemClick, this, wxID_SAVE);
     Bind(wxEVT_MENU, &MainFrame::HandleSaveAsMenuItemClick, this, wxID_SAVEAS);
     Bind(wxEVT_MENU, &MainFrame::HandlePrintMenuItemClick, this, wxID_PRINT);
@@ -159,12 +160,23 @@ MainFrame::MainFrame(wxWindow* parent, AsyncFileManager::Manager& fileManager, c
     Bind(wxEVT_UPDATE_UI, &MainFrame::HandleUpdateReplaceMenuItem, this, wxID_REPLACE);
     Bind(wxEVT_MENU, &MainFrame::HandleSoloMarkdownPreviewPanelMenuItemClick, this, wxID_SOLO_WEB_VIEW_PANEL_MENU_ITEM);
     Bind(wxEVT_MENU, &MainFrame::HandleToggleFileTreeBrowserMenuItemClick, this, wxID_TOGGLE_FILE_BROWSER_MENU_ITEM);
+    Bind(wxEVT_MENU, &MainFrame::HandleViewFileBrowserDetails, this, wxID_VIEW_FILE_BROWSER_DETAILS_MENU_ITEM);
+    Bind(wxEVT_UPDATE_UI, &MainFrame::HandleUpdateViewFileBrowserDetails, this,
+         wxID_VIEW_FILE_BROWSER_DETAILS_MENU_ITEM);
     Bind(wxEVT_MENU, &MainFrame::HandleToggleHtmlSourcePanelMenuItemClick, this,
          wxID_TOGGLE_HTML_SOURCE_PANEL_MENU_ITEM);
     Bind(wxEVT_MENU, &MainFrame::HandleToggleMarkdownEditorPanelMenuItemClick, this,
          wxID_TOGGLE_MARKDOWN_EDITOR_PANEL_MENU_ITEM);
     Bind(wxEVT_MENU, &MainFrame::HandleWordWrapMenuItemClick, this, wxID_WORDWRAP);
     Bind(wxEVT_MENU, &MainFrame::HandleFontMenuItemClick, this, wxID_FONT);
+    Bind(wxEVT_MENU, &MainFrame::HandleShowFileBrowserDetails, this, wxID_SHOW_FILE_BROWSER_DETAILS_MENU_ITEM);
+    Bind(wxEVT_UPDATE_UI, &MainFrame::HandleUpdateShowFileBrowserDetails, this,
+         wxID_SHOW_FILE_BROWSER_DETAILS_MENU_ITEM);
+    Bind(wxEVT_MENU, &MainFrame::HandleChooseDefaultFileBrowserDirectory, this,
+         wxID_CHOOSE_DEFAULT_FILE_BROWSER_DIRECTORY_MENU_ITEM);
+    Bind(wxEVT_MENU, &MainFrame::HandleResetDefaultFileBrowserDirectory, this,
+         wxID_RESET_DEFAULT_FILE_BROWSER_DIRECTORY_MENU_ITEM);
+    Bind(wxEVT_MENU, &MainFrame::HandleDefaultPrintLayoutMenuItemClick, this, wxID_PRINT_LAYOUT_MENU_ITEM);
     Bind(wxEVT_MENU, &MainFrame::HandleCopyEnglishReviewPromptMenuItemClick, this,
          wxID_COPY_ENGLISH_REVIEW_PROMPT_MENU_ITEM);
     Bind(wxEVT_UPDATE_UI, &MainFrame::HandleUpdateCopyEnglishReviewPromptMenuItem, this,
@@ -202,12 +214,11 @@ MainFrame::MainFrame(wxWindow* parent, AsyncFileManager::Manager& fileManager, c
     m_mainSplitter = new wxSplitterWindow(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxSP_3D | wxSP_LIVE_UPDATE);
     m_savedShowFileBrowserDetails = rottools::LoadShowFileBrowserDetails();
     m_fileBrowserPanel = CreateFileBrowserPanel(m_savedShowFileBrowserDetails);
-    PopulateViewFileBrowserDetailsMenu();
-    PopulateShowFileBrowserDetailsMenu();
+    m_viewMenu->Check(wxID_VIEW_FILE_BROWSER_DETAILS_MENU_ITEM, m_savedShowFileBrowserDetails);
+    m_settingsMenu->Check(wxID_SHOW_FILE_BROWSER_DETAILS_MENU_ITEM, m_savedShowFileBrowserDetails);
+#ifdef __WXOSX__
     PopulateFileBrowserKeyboardLayoutMenu();
-    PopulateDefaultFileBrowserDirectoryMenu();
-    PopulatePrintLayoutMenu();
-    Bind(wxEVT_UPDATE_UI, &MainFrame::HandleUpdateOpenMenuItem, this, wxID_OPEN);
+#endif
 
     m_rightSplitter =
         new wxSplitterWindow(m_mainSplitter, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxSP_3D | wxSP_LIVE_UPDATE);
@@ -658,28 +669,6 @@ void MainFrame::HandleWordWrapMenuItemClick(wxCommandEvent& event) {
     m_markdownEditorPanel->SetWordWrap(event.IsChecked());
 }
 
-void MainFrame::PopulateViewFileBrowserDetailsMenu() {
-    std::size_t fileBrowserPos = 0;
-    if (m_viewMenu->FindChildItem(wxID_TOGGLE_FILE_BROWSER_MENU_ITEM, &fileBrowserPos) != nullptr) {
-        m_viewFileBrowserDetailsMenuItem =
-            m_viewMenu->InsertCheckItem(fileBrowserPos + 1, wxID_ANY, _("Details in File Browser"));
-    } else {
-        m_viewFileBrowserDetailsMenuItem = m_viewMenu->AppendCheckItem(wxID_ANY, _("Details in File Browser"));
-    }
-    m_viewFileBrowserDetailsMenuItem->Check(m_fileBrowserPanel->GetShowMetadataColumns());
-    Bind(wxEVT_MENU, &MainFrame::HandleViewFileBrowserDetails, this, m_viewFileBrowserDetailsMenuItem->GetId());
-    Bind(wxEVT_UPDATE_UI, &MainFrame::HandleUpdateViewFileBrowserDetails, this,
-         m_viewFileBrowserDetailsMenuItem->GetId());
-}
-
-void MainFrame::PopulateShowFileBrowserDetailsMenu() {
-    m_showFileBrowserDetailsMenuItem = m_settingsMenu->AppendCheckItem(wxID_ANY, _("Show File Browser Details"));
-    m_showFileBrowserDetailsMenuItem->Check(m_savedShowFileBrowserDetails);
-    Bind(wxEVT_MENU, &MainFrame::HandleShowFileBrowserDetails, this, m_showFileBrowserDetailsMenuItem->GetId());
-    Bind(wxEVT_UPDATE_UI, &MainFrame::HandleUpdateShowFileBrowserDetails, this,
-         m_showFileBrowserDetailsMenuItem->GetId());
-}
-
 bool MainFrame::HasActiveBrowserMutations() {
     for (auto* window : wxTopLevelWindows) {
         if (const auto* frame = dynamic_cast<const MainFrame*>(window);
@@ -692,9 +681,7 @@ bool MainFrame::HasActiveBrowserMutations() {
 }
 
 void MainFrame::SetShowFileBrowserDetails(bool showDetails) {
-    if (m_viewFileBrowserDetailsMenuItem != nullptr) {
-        m_viewFileBrowserDetailsMenuItem->Check(showDetails);
-    }
+    m_viewMenu->Check(wxID_VIEW_FILE_BROWSER_DETAILS_MENU_ITEM, showDetails);
     if (m_fileBrowserPanel == nullptr || m_fileBrowserPanel->GetShowMetadataColumns() == showDetails) {
         return;
     }
@@ -742,8 +729,8 @@ void MainFrame::SetShowFileBrowserDetails(bool showDetails) {
 
 void MainFrame::HandleViewFileBrowserDetails(wxCommandEvent& event) {
     if (m_fileBrowserPanel == nullptr || m_fileBrowserPanel->HasActiveMutationJobs()) {
-        if (m_viewFileBrowserDetailsMenuItem != nullptr && m_fileBrowserPanel != nullptr) {
-            m_viewFileBrowserDetailsMenuItem->Check(m_fileBrowserPanel->GetShowMetadataColumns());
+        if (m_fileBrowserPanel != nullptr) {
+            m_viewMenu->Check(wxID_VIEW_FILE_BROWSER_DETAILS_MENU_ITEM, m_fileBrowserPanel->GetShowMetadataColumns());
         }
         return;
     }
@@ -760,9 +747,7 @@ void MainFrame::HandleUpdateViewFileBrowserDetails(wxUpdateUIEvent& event) {
 
 void MainFrame::HandleShowFileBrowserDetails(wxCommandEvent& event) {
     if (HasActiveBrowserMutations()) {
-        if (m_showFileBrowserDetailsMenuItem != nullptr) {
-            m_showFileBrowserDetailsMenuItem->Check(m_savedShowFileBrowserDetails);
-        }
+        m_settingsMenu->Check(wxID_SHOW_FILE_BROWSER_DETAILS_MENU_ITEM, m_savedShowFileBrowserDetails);
         return;
     }
 
@@ -771,9 +756,7 @@ void MainFrame::HandleShowFileBrowserDetails(wxCommandEvent& event) {
     for (auto* window : wxTopLevelWindows) {
         if (auto* frame = dynamic_cast<MainFrame*>(window); frame != nullptr && !frame->IsBeingDeleted()) {
             frame->m_savedShowFileBrowserDetails = showDetails;
-            if (frame->m_showFileBrowserDetailsMenuItem != nullptr) {
-                frame->m_showFileBrowserDetailsMenuItem->Check(showDetails);
-            }
+            frame->m_settingsMenu->Check(wxID_SHOW_FILE_BROWSER_DETAILS_MENU_ITEM, showDetails);
             frame->SetShowFileBrowserDetails(showDetails);
         }
     }
@@ -784,16 +767,22 @@ void MainFrame::HandleUpdateShowFileBrowserDetails(wxUpdateUIEvent& event) {
     event.Check(m_savedShowFileBrowserDetails);
 }
 
-void MainFrame::PopulateFileBrowserKeyboardLayoutMenu() {
 #ifdef __WXOSX__
+void MainFrame::PopulateFileBrowserKeyboardLayoutMenu() {
     auto* layoutMenu = new wxMenu;
     m_macFileBrowserKeys = layoutMenu->AppendRadioItem(wxID_ANY, _("macOS"));
     m_windowsStyleFileBrowserKeys = layoutMenu->AppendRadioItem(wxID_ANY, _("Windows-style"));
-    m_settingsMenu->AppendSubMenu(layoutMenu, _("File Browser Keyboard Layout"));
+
+    std::size_t insertPos = 0;
+    if (m_settingsMenu->FindChildItem(wxID_SHOW_FILE_BROWSER_DETAILS_MENU_ITEM, &insertPos) != nullptr) {
+        m_settingsMenu->Insert(insertPos + 1, wxID_ANY, _("File Browser Keyboard Layout"), layoutMenu);
+    } else {
+        m_settingsMenu->AppendSubMenu(layoutMenu, _("File Browser Keyboard Layout"));
+    }
+
     Bind(wxEVT_MENU, &MainFrame::HandleFileBrowserKeyboardLayout, this, m_macFileBrowserKeys->GetId());
     Bind(wxEVT_MENU, &MainFrame::HandleFileBrowserKeyboardLayout, this, m_windowsStyleFileBrowserKeys->GetId());
     SetFileBrowserKeyboardLayout(rottools::LoadMacOsStyleFileBrowserKeys());
-#endif
 }
 
 void MainFrame::SetFileBrowserKeyboardLayout(bool macOsStyle) {
@@ -813,15 +802,7 @@ void MainFrame::HandleFileBrowserKeyboardLayout(wxCommandEvent& event) {
         }
     }
 }
-
-void MainFrame::PopulateDefaultFileBrowserDirectoryMenu() {
-    auto* dirMenu = new wxMenu;
-    auto* chooseItem = dirMenu->Append(wxID_ANY, _("Choose Directory..."));
-    auto* resetItem = dirMenu->Append(wxID_ANY, _("Reset to Home Directory"));
-    m_settingsMenu->AppendSubMenu(dirMenu, _("Default File Browser Directory"));
-    Bind(wxEVT_MENU, &MainFrame::HandleChooseDefaultFileBrowserDirectory, this, chooseItem->GetId());
-    Bind(wxEVT_MENU, &MainFrame::HandleResetDefaultFileBrowserDirectory, this, resetItem->GetId());
-}
+#endif
 
 void MainFrame::HandleChooseDefaultFileBrowserDirectory(wxCommandEvent& event) {
     wxDirDialog dialog(this, _("Choose Default File Browser Directory"),
@@ -834,11 +815,6 @@ void MainFrame::HandleChooseDefaultFileBrowserDirectory(wxCommandEvent& event) {
 
 void MainFrame::HandleResetDefaultFileBrowserDirectory(wxCommandEvent& event) {
     rottools::SaveDefaultFileBrowserDirectory(wxFileName{});
-}
-
-void MainFrame::PopulatePrintLayoutMenu() {
-    auto* printLayoutItem = m_settingsMenu->Append(wxID_ANY, _("Print Layout..."));
-    Bind(wxEVT_MENU, &MainFrame::HandleDefaultPrintLayoutMenuItemClick, this, printLayoutItem->GetId());
 }
 
 void MainFrame::HandleDefaultPrintLayoutMenuItemClick(wxCommandEvent& event) {

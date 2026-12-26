@@ -34,11 +34,11 @@ class MainFrame : public MainFrameWx {
     HtmlSourcePanel* m_htmlSourcePanel = nullptr;
     MarkdownEditorPanel* m_markdownEditorPanel = nullptr;
     FileManagerTreePanel* m_fileBrowserPanel = nullptr;
-    wxMenuItem* m_viewFileBrowserDetailsMenuItem = nullptr;
-    wxMenuItem* m_showFileBrowserDetailsMenuItem = nullptr;
     bool m_savedShowFileBrowserDetails = false;
+#ifdef __WXOSX__
     wxMenuItem* m_macFileBrowserKeys = nullptr;
     wxMenuItem* m_windowsStyleFileBrowserKeys = nullptr;
+#endif
     std::unique_ptr<BookmarkStore> m_bookmarkStore;
     wxMenuItem* m_bookmarkCurrentDirectoryMenuItem = nullptr;
     wxMenuItem* m_bookmarkCurrentDocumentMenuItem = nullptr;
@@ -118,21 +118,19 @@ class MainFrame : public MainFrameWx {
     void HandleToggleMarkdownEditorPanelMenuItemClick(wxCommandEvent& event);
     void HandleWordWrapMenuItemClick(wxCommandEvent& event);
     void HandleFontMenuItemClick(wxCommandEvent& event);
-    void PopulateViewFileBrowserDetailsMenu();
-    void PopulateShowFileBrowserDetailsMenu();
     [[nodiscard]] static bool HasActiveBrowserMutations();
     void SetShowFileBrowserDetails(bool showDetails);
     void HandleViewFileBrowserDetails(wxCommandEvent& event);
     void HandleUpdateViewFileBrowserDetails(wxUpdateUIEvent& event);
     void HandleShowFileBrowserDetails(wxCommandEvent& event);
     void HandleUpdateShowFileBrowserDetails(wxUpdateUIEvent& event);
+#ifdef __WXOSX__
     void PopulateFileBrowserKeyboardLayoutMenu();
     void SetFileBrowserKeyboardLayout(bool macOsStyle);
     void HandleFileBrowserKeyboardLayout(wxCommandEvent& event);
-    void PopulateDefaultFileBrowserDirectoryMenu();
+#endif
     void HandleChooseDefaultFileBrowserDirectory(wxCommandEvent& event);
     void HandleResetDefaultFileBrowserDirectory(wxCommandEvent& event);
-    void PopulatePrintLayoutMenu();
     void HandleDefaultPrintLayoutMenuItemClick(wxCommandEvent& event);
     void HandleCopyEnglishReviewPromptMenuItemClick(wxCommandEvent& event);
     void HandleUpdateCopyEnglishReviewPromptMenuItem(wxUpdateUIEvent& event);
