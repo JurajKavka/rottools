@@ -116,7 +116,7 @@ class MainFrame : public MainFrameWx {
     void HandleToggleFileTreeBrowserMenuItemClick(wxCommandEvent& event);
     void HandleToggleHtmlSourcePanelMenuItemClick(wxCommandEvent& event);
     void HandleToggleMarkdownEditorPanelMenuItemClick(wxCommandEvent& event);
-    void HandleWordWrapMenuItemClick(wxCommandEvent& event);
+    void HandleEditorWordWrapMenuItemClick(wxCommandEvent& event);
     void HandleFontMenuItemClick(wxCommandEvent& event);
     [[nodiscard]] static bool HasActiveBrowserMutations();
     void SetShowFileBrowserDetails(bool showDetails);

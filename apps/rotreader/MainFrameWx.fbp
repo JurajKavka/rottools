@@ -303,32 +303,6 @@
             <property name="shortcut"></property>
             <property name="unchecked_bitmap"></property>
           </object>
-          <object class="wxMenuItem" expanded="true">
-            <property name="bitmap"></property>
-            <property name="checked">0</property>
-            <property name="enabled">1</property>
-            <property name="help"></property>
-            <property name="id">wxID_VIEW_FILE_BROWSER_DETAILS_MENU_ITEM</property>
-            <property name="kind">wxITEM_CHECK</property>
-            <property name="label">Details in File Browser</property>
-            <property name="name">m_viewFileBrowserDetailsMenuItem</property>
-            <property name="permission">none</property>
-            <property name="shortcut"></property>
-            <property name="unchecked_bitmap"></property>
-          </object>
-          <object class="wxMenuItem" expanded="false">
-            <property name="bitmap"></property>
-            <property name="checked">0</property>
-            <property name="enabled">1</property>
-            <property name="help"></property>
-            <property name="id">wxID_TOGGLE_HTML_SOURCE_PANEL_MENU_ITEM</property>
-            <property name="kind">wxITEM_CHECK</property>
-            <property name="label">HTML Source</property>
-            <property name="name">m_toggleHtmlSourcePanelMenuItem</property>
-            <property name="permission">none</property>
-            <property name="shortcut"></property>
-            <property name="unchecked_bitmap"></property>
-          </object>
           <object class="wxMenuItem" expanded="false">
             <property name="bitmap"></property>
             <property name="checked">0</property>
@@ -342,27 +316,59 @@
             <property name="shortcut"></property>
             <property name="unchecked_bitmap"></property>
           </object>
-          <object class="wxMenuItem" expanded="false">
-            <property name="bitmap"></property>
-            <property name="checked">0</property>
-            <property name="enabled">1</property>
-            <property name="help"></property>
-            <property name="id">wxID_WORDWRAP</property>
-            <property name="kind">wxITEM_CHECK</property>
-            <property name="label">Word Wrap</property>
-            <property name="name">m_wordWrap</property>
-            <property name="permission">none</property>
-            <property name="shortcut"></property>
-            <property name="unchecked_bitmap"></property>
-          </object>
           <object class="submenu" expanded="false">
             <property name="bitmap"></property>
             <property name="label">Theme</property>
             <property name="name">m_themeSubmenu</property>
             <property name="permission">protected</property>
           </object>
+          <object class="submenu" expanded="true">
+            <property name="bitmap"></property>
+            <property name="label">More</property>
+            <property name="name">m_moreOptionsSubmenu</property>
+            <property name="permission">none</property>
+            <object class="wxMenuItem" expanded="false">
+              <property name="bitmap"></property>
+              <property name="checked">0</property>
+              <property name="enabled">1</property>
+              <property name="help"></property>
+              <property name="id">wxID_EDITORWORDWRAP_MENU_ITEM</property>
+              <property name="kind">wxITEM_CHECK</property>
+              <property name="label">Editor Word Wrap</property>
+              <property name="name">m_editorWordWrapMenuItem</property>
+              <property name="permission">none</property>
+              <property name="shortcut"></property>
+              <property name="unchecked_bitmap"></property>
+            </object>
+            <object class="wxMenuItem" expanded="true">
+              <property name="bitmap"></property>
+              <property name="checked">0</property>
+              <property name="enabled">1</property>
+              <property name="help"></property>
+              <property name="id">wxID_VIEW_FILE_BROWSER_DETAILS_MENU_ITEM</property>
+              <property name="kind">wxITEM_CHECK</property>
+              <property name="label">Details in File Browser</property>
+              <property name="name">m_viewFileBrowserDetailsMenuItem</property>
+              <property name="permission">none</property>
+              <property name="shortcut"></property>
+              <property name="unchecked_bitmap"></property>
+            </object>
+            <object class="wxMenuItem" expanded="false">
+              <property name="bitmap"></property>
+              <property name="checked">0</property>
+              <property name="enabled">1</property>
+              <property name="help"></property>
+              <property name="id">wxID_TOGGLE_HTML_SOURCE_PANEL_MENU_ITEM</property>
+              <property name="kind">wxITEM_CHECK</property>
+              <property name="label">HTML Source</property>
+              <property name="name">m_toggleHtmlSourcePanelMenuItem</property>
+              <property name="permission">none</property>
+              <property name="shortcut"></property>
+              <property name="unchecked_bitmap"></property>
+            </object>
+          </object>
         </object>
-        <object class="wxMenu" expanded="false">
+        <object class="wxMenu" expanded="true">
           <property name="label">Settings</property>
           <property name="name">m_settingsMenu</property>
           <property name="permission">protected</property>
@@ -394,7 +400,7 @@
           </object>
           <object class="submenu" expanded="false">
             <property name="bitmap"></property>
-            <property name="label">Default file browser directory</property>
+            <property name="label">Default File Browser Directory</property>
             <property name="name">m_defaultFileBrowserDirectorySubmenu</property>
             <property name="permission">none</property>
             <object class="wxMenuItem" expanded="false">
@@ -443,11 +449,11 @@
           <property name="name">m_bookmarksMenu</property>
           <property name="permission">protected</property>
         </object>
-        <object class="wxMenu" expanded="true">
+        <object class="wxMenu" expanded="false">
           <property name="label">Tools</property>
           <property name="name">m_toolMenu</property>
           <property name="permission">protected</property>
-          <object class="wxMenuItem" expanded="true">
+          <object class="wxMenuItem" expanded="false">
             <property name="bitmap"></property>
             <property name="checked">0</property>
             <property name="enabled">1</property>
@@ -461,11 +467,11 @@
             <property name="unchecked_bitmap"></property>
           </object>
         </object>
-        <object class="wxMenu" expanded="true">
+        <object class="wxMenu" expanded="false">
           <property name="label">Help</property>
           <property name="name">m_helpMenu</property>
           <property name="permission">protected</property>
-          <object class="wxMenuItem" expanded="true">
+          <object class="wxMenuItem" expanded="false">
             <property name="bitmap"></property>
             <property name="checked">0</property>
             <property name="enabled">1</property>

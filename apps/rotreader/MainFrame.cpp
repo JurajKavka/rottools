@@ -167,7 +167,7 @@ MainFrame::MainFrame(wxWindow* parent, AsyncFileManager::Manager& fileManager, c
          wxID_TOGGLE_HTML_SOURCE_PANEL_MENU_ITEM);
     Bind(wxEVT_MENU, &MainFrame::HandleToggleMarkdownEditorPanelMenuItemClick, this,
          wxID_TOGGLE_MARKDOWN_EDITOR_PANEL_MENU_ITEM);
-    Bind(wxEVT_MENU, &MainFrame::HandleWordWrapMenuItemClick, this, wxID_WORDWRAP);
+    Bind(wxEVT_MENU, &MainFrame::HandleEditorWordWrapMenuItemClick, this, wxID_EDITORWORDWRAP_MENU_ITEM);
     Bind(wxEVT_MENU, &MainFrame::HandleFontMenuItemClick, this, wxID_FONT);
     Bind(wxEVT_MENU, &MainFrame::HandleShowFileBrowserDetails, this, wxID_SHOW_FILE_BROWSER_DETAILS_MENU_ITEM);
     Bind(wxEVT_UPDATE_UI, &MainFrame::HandleUpdateShowFileBrowserDetails, this,
@@ -239,7 +239,7 @@ MainFrame::MainFrame(wxWindow* parent, AsyncFileManager::Manager& fileManager, c
          .selectSaveFile = std::bind_front(&MainFrame::HandleSelectSaveFile, this),
          .onCloseRequested = std::bind_front(&MainFrame::HandleMarkdownEditorPanelClose, this)});
     m_markdownEditorPanel->SetEditorFont(rottools::LoadEditorFont(m_markdownEditorPanel->GetEditorFont()));
-    m_viewMenu->Check(wxID_WORDWRAP, m_markdownEditorPanel->IsWordWrapEnabled());
+    m_viewMenu->Check(wxID_EDITORWORDWRAP_MENU_ITEM, m_markdownEditorPanel->IsWordWrapEnabled());
     m_rightSplitter->SetMinimumPaneSize(100);
     m_sourceSplitter->SetMinimumPaneSize(100);
 
@@ -665,7 +665,7 @@ void MainFrame::HandleMarkdownEditorPanelClose() {
     ApplySourcePanelVisibility(focusedWindow);
 }
 
-void MainFrame::HandleWordWrapMenuItemClick(wxCommandEvent& event) {
+void MainFrame::HandleEditorWordWrapMenuItemClick(wxCommandEvent& event) {
     m_markdownEditorPanel->SetWordWrap(event.IsChecked());
 }
 
