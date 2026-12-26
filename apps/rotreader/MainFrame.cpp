@@ -237,14 +237,21 @@ MainFrame::MainFrame(wxWindow* parent, AsyncFileManager::Manager& fileManager, c
     m_htmlSourcePanel->Hide();
     m_markdownEditorPanel->Hide();
 
-    m_mainSplitter->SplitVertically(m_fileBrowserPanel, m_rightSplitter, m_fileBrowserWidth);
+    wxSizer* mainSizer = this->GetSizer();
+    mainSizer->Add(m_mainSplitter, 1, wxEXPAND | wxALL, 0);
+    Layout();
+
     m_mainSplitter->SetMinimumPaneSize(100);
+    const int splitterWidth = m_mainSplitter->GetClientSize().GetWidth();
+    const int availableWidth = splitterWidth > 0 ? splitterWidth : GetSize().GetWidth();
+    if (availableWidth > 0) {
+        m_fileBrowserWidth = std::max(100, availableWidth / 3);
+    }
+    m_mainSplitter->SplitVertically(m_fileBrowserPanel, m_rightSplitter, m_fileBrowserWidth);
+    m_mainSplitter->UpdateSize();
     m_viewMenu->Check(wxID_TOGGLE_FILE_BROWSER_MENU_ITEM, true);
     m_viewMenu->Check(wxID_TOGGLE_HTML_SOURCE_PANEL_MENU_ITEM, false);
     m_viewMenu->Check(wxID_TOGGLE_MARKDOWN_EDITOR_PANEL_MENU_ITEM, false);
-
-    wxSizer* mainSizer = this->GetSizer();
-    mainSizer->Add(m_mainSplitter, 1, wxEXPAND | wxALL, 0);
 
     wxFileName directoryToList = initialDirectory;
     if (!directoryToList.IsOk() || !directoryToList.DirExists()) {
